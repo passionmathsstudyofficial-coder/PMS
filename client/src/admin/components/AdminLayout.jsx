@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { ExternalLink, LogOut, Menu, ShieldCheck, UserCog, X, ChevronDown } from 'lucide-react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, useLocation } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import {
@@ -25,45 +25,76 @@ import { useAdminAuth } from '../lib/auth.jsx';
 import { ConfirmProvider } from './ConfirmDialog.jsx';
 import { NAV_GROUPS } from './nav.js';
 
+function checkIsActive(to, location, end = false) {
+  const fullTarget = adminUrl(to);
+  const [targetPath, targetQuery] = fullTarget.split('?');
+  const currentPath = location.pathname;
+
+  // Check pathname
+  if (end) {
+    if (currentPath !== targetPath) return false;
+  } else {
+    if (currentPath !== targetPath && !currentPath.startsWith(targetPath + '/')) {
+      return false;
+    }
+  }
+
+  // Check query parameters if specified in the target
+  if (targetQuery) {
+    const targetParams = new URLSearchParams(targetQuery);
+    const currentParams = new URLSearchParams(location.search);
+    for (const [key, val] of targetParams.entries()) {
+      if (currentParams.get(key) !== val) return false;
+    }
+    return true;
+  }
+
+  // If target has NO query params, but the current URL HAS a 'tab' param
+  // (e.g. current is /ncert-manager?tab=classes, target is /ncert-manager)
+  if (location.search && currentPath === targetPath) {
+    const currentParams = new URLSearchParams(location.search);
+    if (currentParams.has('tab')) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
 function SidebarNavItem({ item, onNavigate }) {
   const location = useLocation();
-  const currentPath = location.pathname + location.search;
   const targetUrl = adminUrl(item.to);
   const hasChildren = item.children && item.children.length > 0;
 
-  const isSelfActive = location.pathname === adminUrl(item.to).split('?')[0];
-  const isAnyChildActive = hasChildren && item.children.some((child) => {
-    const childTarget = adminUrl(child.to);
-    return currentPath === childTarget || (child.to.includes('?') && currentPath.endsWith(child.to.slice(child.to.indexOf('?'))));
-  });
+  const isSelfActive = checkIsActive(item.to, location, item.end);
+  const isAnyChildActive = hasChildren && item.children.some((child) => checkIsActive(child.to, location));
 
-  const [expanded, setExpanded] = useState(isSelfActive || isAnyChildActive);
+  const [expanded, setExpanded] = useState(
+    location.pathname.startsWith(adminUrl(item.to).split('?')[0]) || isAnyChildActive,
+  );
 
   useEffect(() => {
-    if (isSelfActive || isAnyChildActive) {
+    if (location.pathname.startsWith(adminUrl(item.to).split('?')[0]) || isAnyChildActive) {
       setExpanded(true);
     }
-  }, [isSelfActive, isAnyChildActive]);
+  }, [location.pathname, isAnyChildActive, item.to]);
 
   const IconComponent = item.icon;
 
   if (!hasChildren) {
     return (
       <li>
-        <NavLink
+        <Link
           to={targetUrl}
-          end={item.end}
           onClick={onNavigate}
-          className={({ isActive }) =>
-            cn(
-              'group flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium text-foreground/75 transition-colors hover:bg-muted hover:text-foreground',
-              isActive && 'bg-brand-soft font-semibold text-brand hover:bg-brand-soft hover:text-brand',
-            )
-          }
+          className={cn(
+            'group flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium text-foreground/75 transition-colors hover:bg-muted hover:text-foreground',
+            isSelfActive && 'bg-brand-soft font-semibold text-brand hover:bg-brand-soft hover:text-brand',
+          )}
         >
           {IconComponent && <IconComponent className="size-4 shrink-0" aria-hidden="true" />}
           <span className="truncate">{item.label}</span>
-        </NavLink>
+        </Link>
       </li>
     );
   }
@@ -71,19 +102,17 @@ function SidebarNavItem({ item, onNavigate }) {
   return (
     <li className="space-y-0.5">
       <div className="flex items-center justify-between rounded-lg hover:bg-muted group">
-        <NavLink
+        <Link
           to={targetUrl}
           onClick={onNavigate}
-          className={({ isActive }) =>
-            cn(
-              'flex-1 flex items-center gap-2.5 px-3 py-2 text-[13px] font-medium text-foreground/80 transition-colors group-hover:text-foreground',
-              (isActive || isAnyChildActive) && 'font-bold text-brand',
-            )
-          }
+          className={cn(
+            'flex-1 flex items-center gap-2.5 px-3 py-2 text-[13px] font-medium text-foreground/80 transition-colors group-hover:text-foreground',
+            (isSelfActive || isAnyChildActive) && 'font-bold text-brand',
+          )}
         >
           {IconComponent && <IconComponent className="size-4 shrink-0 text-brand" aria-hidden="true" />}
           <span className="truncate">{item.label}</span>
-        </NavLink>
+        </Link>
         <button
           type="button"
           onClick={(e) => {
@@ -104,7 +133,7 @@ function SidebarNavItem({ item, onNavigate }) {
           {item.children.map((child) => {
             const childUrl = adminUrl(child.to);
             const ChildIcon = child.icon;
-            const isChildActive = currentPath === childUrl || (child.to.includes('?') && location.pathname === childUrl.split('?')[0] && location.search === child.to.slice(child.to.indexOf('?')));
+            const isChildActive = checkIsActive(child.to, location);
             return (
               <li key={child.to}>
                 <Link
