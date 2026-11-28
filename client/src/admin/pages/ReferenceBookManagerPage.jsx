@@ -19,6 +19,8 @@ import {
   GraduationCap,
   Star,
   NotebookPen,
+  Library,
+  Shapes,
   X,
   Image as ImageIcon,
 } from 'lucide-react';
