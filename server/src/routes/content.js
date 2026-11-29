@@ -46,6 +46,21 @@ router.use((req,res,next) => req.method === 'GET' ? optionalAuth(req,res,() => r
 const idFilter = (query, keys) =>
   Object.fromEntries(keys.filter((k) => isObjectId(query[k])).map((k) => [k, query[k]]));
 
+const andFilters = (...clauses) => {
+  const and = [];
+  const filter = {};
+  for (const clause of clauses) {
+    if (!clause) continue;
+    for (const [key, value] of Object.entries(clause)) {
+      if (key === '$and' && Array.isArray(value)) and.push(...value);
+      else if (key === '$or') and.push({ $or: value });
+      else filter[key] = value;
+    }
+  }
+  if (and.length) filter.$and = and;
+  return filter;
+};
+
 const sessionFilter = (query, defaultSession = '2026-27') => {
   if (!query?.academicSession) return {};
   const s = String(query.academicSession);
@@ -126,24 +141,19 @@ router.use('/book-classes', crudRouter(BookClass, {
   },
 }));
 
+const bookPartFilter = (q) => andFilters(
+  idFilter(q, ['book', 'class', 'volume']),
+  q.book === 'none' || q.book === 'null' || q.book === 'ncert' ? { book: null } : null,
+  q.kind ? (q.kind === 'part' ? { $or: [{ kind: 'part' }, { kind: null }, { kind: { $exists: false } }] } : { kind: String(q.kind) }) : null,
+  q.volume === 'none' || q.volume === 'null' ? { volume: null } : null,
+  sessionFilter(q),
+);
+
 router.use('/book-parts', crudRouter(BookPart, {
   entityType: 'BookPart',
   defaultSort: { sortOrder: 1, number: 1 },
-  adminFilters: q => ({
-    ...idFilter(q, ['book', 'class', 'volume']),
-    ...(q.book === 'none' || q.book === 'null' || q.book === 'ncert' ? { book: null } : {}),
-    ...(q.kind ? (q.kind === 'part' ? { $or: [{ kind: 'part' }, { kind: null }, { kind: { $exists: false } }] } : { kind: String(q.kind) }) : {}),
-    ...(q.volume === 'none' || q.volume === 'null' ? { volume: null } : {}),
-    ...sessionFilter(q),
-    ...(q.status ? { status: String(q.status) } : {}),
-  }),
-  publicFilters: q => ({
-    ...idFilter(q, ['book', 'class', 'volume']),
-    ...(q.book === 'none' || q.book === 'null' || q.book === 'ncert' ? { book: null } : {}),
-    ...(q.kind ? (q.kind === 'part' ? { $or: [{ kind: 'part' }, { kind: null }, { kind: { $exists: false } }] } : { kind: String(q.kind) }) : {}),
-    ...(q.volume === 'none' || q.volume === 'null' ? { volume: null } : {}),
-    ...sessionFilter(q),
-  }),
+  adminFilters: q => andFilters(bookPartFilter(q), q.status ? { status: String(q.status) } : null),
+  publicFilters: q => bookPartFilter(q),
   populate: {
     list: [
       { path: 'book', select: 'title slug' },
@@ -635,24 +645,18 @@ router.use(
   crudRouter(Exercise, {
     entityType: 'Exercise',
     defaultSort: { sortOrder: 1, number: 1 },
-    adminFilters: async (q) => ({
-      ...idFilter(q, ['chapter', 'class', 'subject']),
-      ...(isObjectId(q.book) ? {
-        $or: [{ book: q.book }, { chapter: { $in: await Chapter.distinct('_id', { book: q.book }) } }],
-      } : {}),
-      ...(q.book === 'none' || q.book === 'null' || q.book === 'ncert' ? {
-        $or: [{ book: null }, { chapter: { $in: await Chapter.distinct('_id', { book: null }) } }],
-      } : {}),
-      ...sessionFilter(q),
-      ...(q.status ? { status: String(q.status) } : {}),
-    }),
-    publicFilters: async (q) => ({
-      ...idFilter(q, ['chapter', 'class']),
-      ...(q.book === 'none' || q.book === 'null' || q.book === 'ncert' ? {
-        $or: [{ book: null }, { chapter: { $in: await Chapter.distinct('_id', { book: null }) } }],
-      } : {}),
-      ...sessionFilter(q),
-    }),
+    adminFilters: async (q) => andFilters(
+      idFilter(q, ['chapter', 'class', 'subject']),
+      isObjectId(q.book) ? { $or: [{ book: q.book }, { chapter: { $in: await Chapter.distinct('_id', { book: q.book }) } }] } : null,
+      q.book === 'none' || q.book === 'null' || q.book === 'ncert' ? { $or: [{ book: null }, { chapter: { $in: await Chapter.distinct('_id', { book: null }) } }] } : null,
+      sessionFilter(q),
+      q.status ? { status: String(q.status) } : null,
+    ),
+    publicFilters: async (q) => andFilters(
+      idFilter(q, ['chapter', 'class']),
+      q.book === 'none' || q.book === 'null' || q.book === 'ncert' ? { $or: [{ book: null }, { chapter: { $in: await Chapter.distinct('_id', { book: null }) } }] } : null,
+      sessionFilter(q),
+    ),
     populate: {
       list: [{ path: 'chapter', select: 'number title slug' }, classPopulate],
       detail: [

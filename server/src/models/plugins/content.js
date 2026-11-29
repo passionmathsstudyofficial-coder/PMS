@@ -30,17 +30,20 @@ export function contentPlugin(schema) {
         { publishedAt: { $exists: false } },
       ],
     };
-    if (extra.$or) {
+    const extraAnd = Array.isArray(extra.$and) ? extra.$and : [];
+    const and = [...extraAnd, ...(extra.$or ? [{ $or: extra.$or }] : [])];
+    const rest = Object.fromEntries(Object.entries(extra).filter(([k]) => k !== '$or' && k !== '$and'));
+    if (and.length) {
       return {
         status: 'published',
         isVisible: true,
         $and: [
           { $or: publishWindow.$or },
-          { $or: extra.$or },
+          ...and,
         ],
-        ...Object.fromEntries(Object.entries(extra).filter(([k]) => k !== '$or')),
+        ...rest,
       };
     }
-    return { ...publishWindow, ...extra };
+    return { ...publishWindow, ...rest };
   };
 }

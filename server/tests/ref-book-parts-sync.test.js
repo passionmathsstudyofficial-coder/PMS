@@ -105,6 +105,35 @@ test('ref-book-parts-sync: admin-student synchronization, legacy kind filter, an
     assert.equal(studentNewPart.data.hasParts, true);
     assert.equal(studentNewPart.data.parts.length, 1);
     assert.equal(studentNewPart.data.parts[0].title.en, 'Part 1 - Algebra');
+
+    // 5. Regression: kind=part with academicSession=2026-27 must NEVER return volumes (no $or overwrite)
+    const vol1 = await post('/api/content/book-parts').send({
+      book: book._id,
+      class: cls._id,
+      kind: 'volume',
+      number: 1,
+      title: { en: 'Volume 1', hi: 'वॉल्यूम 1' },
+      slug: 'volume-1',
+      academicSession: '2026-27',
+      status: 'published',
+      isVisible: true,
+    });
+    assert.equal(vol1.status, 201);
+
+    const adminPartsOnly = await get(`/api/content/book-parts?scope=admin&book=${book._id}&class=${cls._id}&kind=part&academicSession=2026-27`);
+    assert.equal(adminPartsOnly.status, 200);
+    assert.equal(adminPartsOnly.body.items.length, 1, 'kind=part with session=2026-27 must only return parts, not volumes');
+    assert.equal(adminPartsOnly.body.items[0].kind, 'part');
+
+    const publicPartsOnly = await get(`/api/content/book-parts?book=${book._id}&class=${cls._id}&kind=part&academicSession=2026-27`);
+    assert.equal(publicPartsOnly.status, 200);
+    assert.equal(publicPartsOnly.body.items.length, 1, 'public kind=part with session=2026-27 must only return parts, not volumes');
+    assert.equal(publicPartsOnly.body.items[0].kind, 'part');
+
+    const adminVolsOnly = await get(`/api/content/book-parts?scope=admin&book=${book._id}&class=${cls._id}&kind=volume&academicSession=2026-27`);
+    assert.equal(adminVolsOnly.status, 200);
+    assert.equal(adminVolsOnly.body.items.length, 1);
+    assert.equal(adminVolsOnly.body.items[0].kind, 'volume');
   } finally {
     await stopServer();
   }

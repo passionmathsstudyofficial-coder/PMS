@@ -764,8 +764,14 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
       await del(`/content/book-parts/${vol._id}`);
       toast.success(uiText('Volume deleted'));
       setVolumes((prev) => prev.filter((v) => v._id !== vol._id));
+      setParts((prev) => prev.filter((p) => p._id !== vol._id));
       if (selectedVolumeFilter === vol._id) setSelectedVolumeFilter('all');
     } catch (err) {
+      if (err?.status === 404) {
+        setVolumes((prev) => prev.filter((v) => v._id !== vol._id));
+        setParts((prev) => prev.filter((p) => p._id !== vol._id));
+        reloadChapters();
+      }
       toast.apiError(err);
     }
   };
@@ -880,6 +886,10 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
       setParts((prev) => prev.filter((p) => p._id !== part._id));
       if (selectedPartFilter === part._id) setSelectedPartFilter('all');
     } catch (err) {
+      if (err?.status === 404) {
+        setParts((prev) => prev.filter((p) => p._id !== part._id));
+        reloadChapters();
+      }
       toast.apiError(err);
     }
   };
