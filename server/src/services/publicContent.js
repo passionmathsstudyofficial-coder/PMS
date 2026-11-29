@@ -1183,24 +1183,28 @@ async function resolveReferenceSolutionsPath(segments, { preview, page, limit, s
   const dbBookDoc = dbBooks.find((b) => b.slug === bookSlug);
   const bookFilter = { book: dbBookDoc._id };
 
-  const [rawChapters, rawParts] = await Promise.all([
-    Chapter.find(vis(Chapter, preview, { class: cls._id, ...bookFilter }))
+  const [rawChapters, rawParts, rawVolumes] = await Promise.all([
+    Chapter.find(sessionVis(Chapter, preview, { class: cls._id, ...bookFilter }, session))
       .sort({ sortOrder: 1, number: 1 })
-      .select('number title slug shortDescription image pdfFile pdfUrl introduction notes formulas introVideo seo part')
+      .select('number title slug shortDescription image pdfFile pdfUrl introduction notes formulas introVideo seo part volume')
       .populate([
         { path: 'image', select: MEDIA_SELECT },
         { path: 'pdfFile', select: MEDIA_SELECT },
         { path: 'introVideo', select: VIDEO_SELECT },
         { path: 'part', select: 'number title slug shortDescription' },
+        { path: 'volume', select: 'number title slug shortDescription' },
       ])
       .lean(),
-    BookPart.find(vis(BookPart, preview, { book: dbBookDoc._id, class: cls._id }))
+    BookPart.find(sessionVis(BookPart, preview, { book: dbBookDoc._id, class: cls._id, $or: [{ kind: 'part' }, { kind: null }, { kind: { $exists: false } }] }, session))
+      .sort({ sortOrder: 1, number: 1 })
+      .lean(),
+    BookPart.find(sessionVis(BookPart, preview, { book: dbBookDoc._id, class: cls._id, kind: 'volume' }, session))
       .sort({ sortOrder: 1, number: 1 })
       .lean(),
   ]);
 
   const chapterIds = rawChapters.map((c) => c._id);
-  const rawExercises = await Exercise.find(vis(Exercise, preview, { chapter: { $in: chapterIds } }))
+  const rawExercises = await Exercise.find(sessionVis(Exercise, preview, { chapter: { $in: chapterIds } }, session))
     .sort({ sortOrder: 1, number: 1 })
     .select('number title slug chapter pdfFile pdfUrl')
     .populate({ path: 'pdfFile', select: MEDIA_SELECT })
@@ -1213,13 +1217,13 @@ async function resolveReferenceSolutionsPath(segments, { preview, page, limit, s
     const parentCh = rawChapters.find((c) => String(c._id) === key) || {};
     exercisesByChapter.get(key).push({
       ...ex,
-      url: urls.referenceExercise(book, cls, parentCh, ex, parentCh.part),
+      url: urls.referenceExercise(book, cls, parentCh, ex, parentCh.part || parentCh.volume),
     });
   }
 
   const chapters = rawChapters.map((ch) => ({
     ...ch,
-    url: urls.referenceChapter(book, cls, ch, ch.part),
+    url: urls.referenceChapter(book, cls, ch, ch.part || ch.volume),
     exercises: exercisesByChapter.get(String(ch._id)) || [],
   }));
 
@@ -1228,21 +1232,26 @@ async function resolveReferenceSolutionsPath(segments, { preview, page, limit, s
     url: urls.referenceBookPart(book, cls, p),
     chapters: chapters.filter((c) => String(c.part?._id || c.part) === String(p._id)),
   }));
-  const unassignedChapters = chapters.filter((c) => !c.part);
+  const volumesWithChapters = rawVolumes.map((v) => ({
+    ...v,
+    url: urls.referenceBookPart(book, cls, v),
+    chapters: chapters.filter((c) => String(c.volume?._id || c.volume) === String(v._id)),
+  }));
+  const unassignedChapters = chapters.filter((c) => !c.part && !c.volume);
 
   if (segments.length === 3) {
     const [classNotes, classTopics, classImpQuestions] = await Promise.all([
-      Note.find(vis(Note, preview, { book: dbBookDoc._id, class: cls._id }))
+      Note.find(sessionVis(Note, preview, { book: dbBookDoc._id, class: cls._id }, session))
         .sort({ sortOrder: 1, createdAt: -1 })
         .select('title slug summary content formulas pdfFile pdfUrl')
         .populate({ path: 'pdfFile', select: MEDIA_SELECT })
         .lean(),
-      Topic.find(vis(Topic, preview, { $or: [{ book: dbBookDoc._id, class: cls._id }, { chapter: { $in: chapterIds } }] }))
+      Topic.find(sessionVis(Topic, preview, { $or: [{ book: dbBookDoc._id, class: cls._id }, { chapter: { $in: chapterIds } }] }, session))
         .sort({ sortOrder: 1, number: 1 })
         .select('title number slug shortDescription chapter')
         .populate({ path: 'chapter', select: 'number title slug' })
         .lean(),
-      ImportantQuestion.find(vis(ImportantQuestion, preview, { book: dbBookDoc._id, class: cls._id }))
+      ImportantQuestion.find(sessionVis(ImportantQuestion, preview, { book: dbBookDoc._id, class: cls._id }, session))
         .sort({ sortOrder: 1, createdAt: -1 })
         .select('title number slug marks difficulty questionType category chapter')
         .populate({ path: 'chapter', select: 'number title slug' })
@@ -1257,8 +1266,10 @@ async function resolveReferenceSolutionsPath(segments, { preview, page, limit, s
         class: cls,
         chapters,
         parts: partsWithChapters,
+        volumes: volumesWithChapters,
         unassignedChapters,
         hasParts: rawParts.length > 0,
+        hasVolumes: rawVolumes.length > 0,
         books: allBooks,
         classes: entriesFor(book),
         notes: classNotes,
@@ -1277,7 +1288,8 @@ async function resolveReferenceSolutionsPath(segments, { preview, page, limit, s
   }
 
   // Check if segments[3] matches a Part/Volume
-  const matchedPart = rawParts.find((p) => p.slug === segments[3]);
+  const allPartsAndVolumes = [...rawParts, ...rawVolumes];
+  const matchedPart = allPartsAndVolumes.find((p) => p.slug === segments[3]);
   const isPartRoute = Boolean(matchedPart);
   const partCrumb = matchedPart
     ? {

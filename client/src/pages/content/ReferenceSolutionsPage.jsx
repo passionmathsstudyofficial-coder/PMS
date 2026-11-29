@@ -50,8 +50,10 @@ export default function ReferenceSolutionsPage({ data, breadcrumbs, path, previe
     class: cls,
     part,
     parts = [],
+    volumes = [],
     unassignedChapters = [],
     hasParts = false,
+    hasVolumes = false,
     chapter,
     exercise,
     books = [],
@@ -323,6 +325,134 @@ export default function ReferenceSolutionsPage({ data, breadcrumbs, path, previe
                         ) : (
                           <div className="space-y-3">
                             {p.chapters.map((ch) => (
+                              <div key={ch._id} className="rounded-xl border bg-background/60 p-4 shadow-2xs transition hover:border-brand/40">
+                                <div className="mb-2 flex flex-col justify-between gap-1 sm:flex-row sm:items-center">
+                                  <Link to={ch.url} className="group">
+                                    <span className="text-xs font-bold text-brand uppercase">
+                                      {uiText("Chapter")}{' '}{ch.number}
+                                    </span>
+                                    <h4 className="font-heading text-sm font-bold text-foreground group-hover:text-brand">
+                                      {cleanChTitle(t(ch.title)) || cleanChTitle(ch.title?.en) || cleanChTitle(ch.title?.hi) || `Chapter ${ch.number}`}
+                                    </h4>
+                                  </Link>
+                                  <div className="flex gap-2">
+                                    {ch.pdfUrl && (
+                                      <Button size="sm" variant="outline" className="h-6 text-[11px]" onClick={() => openPdf(ch.pdfUrl, `${t(ch.title)} PDF`)}>
+                                        <Eye className="mr-1 size-3" /> PDF
+                                      </Button>
+                                    )}
+                                    <Button size="sm" variant="ghost" className="h-6 text-[11px]" asChild>
+                                      <Link to={ch.url}>{uiText("Chapter Page →")}</Link>
+                                    </Button>
+                                  </div>
+                                </div>
+                                {ch.exercises?.length > 0 && (
+                                  <div className="border-t border-border/50 pt-2">
+                                    <p className="mb-1 text-[10px] font-bold text-muted-foreground uppercase">{uiText("Exercises:")}</p>
+                                    <div className="flex flex-wrap gap-1.5">
+                                      {ch.exercises.map((ex) => (
+                                        <Link
+                                          key={ex.slug || ex.number}
+                                          to={ex.url || `${ch.url}/${ex.slug}`}
+                                          className="rounded-md border bg-background px-2.5 py-0.5 text-xs font-bold transition hover:border-brand hover:bg-brand hover:text-white"
+                                        >
+                                          {uiText("Exercise")}{' '}{ex.number}
+                                        </Link>
+                                      ))}
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+
+                    {/* Unassigned / General chapters if any */}
+                    {unassignedChapters?.length > 0 && (
+                      <div className="rounded-2xl border bg-card p-5 shadow-xs space-y-3">
+                        <div className="border-b pb-2">
+                          <h3 className="font-heading text-base font-bold text-foreground">
+                            {uiText("Additional Chapters")}
+                          </h3>
+                        </div>
+                        <div className="space-y-3">
+                          {unassignedChapters.map((ch) => (
+                            <div key={ch._id} className="rounded-xl border bg-background/60 p-4 shadow-2xs transition hover:border-brand/40">
+                              <div className="mb-2 flex flex-col justify-between gap-1 sm:flex-row sm:items-center">
+                                <Link to={ch.url} className="group">
+                                  <span className="text-xs font-bold text-brand uppercase">{uiText("Chapter")}{' '}{ch.number}</span>
+                                  <h4 className="font-heading text-sm font-bold text-foreground group-hover:text-brand">
+                                    {cleanChTitle(t(ch.title)) || cleanChTitle(ch.title?.en) || cleanChTitle(ch.title?.hi) || `Chapter ${ch.number}`}
+                                  </h4>
+                                </Link>
+                                <div className="flex gap-2">
+                                  {ch.pdfUrl && (
+                                    <Button size="sm" variant="outline" className="h-6 text-[11px]" onClick={() => openPdf(ch.pdfUrl, `${t(ch.title)} PDF`)}>
+                                      <Eye className="mr-1 size-3" /> PDF
+                                    </Button>
+                                  )}
+                                  <Button size="sm" variant="ghost" className="h-6 text-[11px]" asChild>
+                                    <Link to={ch.url}>{uiText("Chapter Page →")}</Link>
+                                  </Button>
+                                </div>
+                              </div>
+                              {ch.exercises?.length > 0 && (
+                                <div className="border-t border-border/50 pt-2">
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {ch.exercises.map((ex) => (
+                                      <Link
+                                        key={ex.slug || ex.number}
+                                        to={ex.url || `${ch.url}/${ex.slug}`}
+                                        className="rounded-md border bg-background px-2.5 py-0.5 text-xs font-bold transition hover:border-brand hover:bg-brand hover:text-white"
+                                      >
+                                        {uiText("Exercise")}{' '}{ex.number}
+                                      </Link>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ) : hasVolumes && volumes.length > 0 ? (
+                  <div className="space-y-6">
+                    {volumes.map((v) => (
+                      <div key={v._id || v.slug} className="rounded-2xl border bg-card p-5 shadow-xs space-y-4">
+                        <div className="flex flex-col justify-between gap-2 border-b pb-3 sm:flex-row sm:items-center">
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="rounded-md bg-brand/10 px-2.5 py-0.5 text-xs font-extrabold uppercase text-brand">
+                                {uiText("Volume")}{' '}{v.number}
+                              </span>
+                              <h3 className="font-heading text-base font-bold text-foreground">
+                                {t(v.title) || `${uiText("Volume")} ${v.number}`}
+                              </h3>
+                            </div>
+                            {v.shortDescription && (
+                              <p className="mt-1 text-xs text-muted-foreground">{t(v.shortDescription)}</p>
+                            )}
+                          </div>
+                          {v.url && (
+                            <Button size="sm" variant="outline" className="h-7 text-xs font-semibold self-start sm:self-auto" asChild>
+                              <Link to={v.url}>
+                                {uiText("View Volume")} {v.number} →
+                              </Link>
+                            </Button>
+                          )}
+                        </div>
+
+                        {(!v.chapters || v.chapters.length === 0) ? (
+                          <p className="text-xs text-muted-foreground italic py-2">
+                            {uiText("No chapters in this volume yet.")}
+                          </p>
+                        ) : (
+                          <div className="space-y-3">
+                            {v.chapters.map((ch) => (
                               <div key={ch._id} className="rounded-xl border bg-background/60 p-4 shadow-2xs transition hover:border-brand/40">
                                 <div className="mb-2 flex flex-col justify-between gap-1 sm:flex-row sm:items-center">
                                   <Link to={ch.url} className="group">

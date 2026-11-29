@@ -132,7 +132,7 @@ router.use('/book-parts', crudRouter(BookPart, {
   adminFilters: q => ({
     ...idFilter(q, ['book', 'class', 'volume']),
     ...(q.book === 'none' || q.book === 'null' || q.book === 'ncert' ? { book: null } : {}),
-    ...(q.kind ? { kind: String(q.kind) } : {}),
+    ...(q.kind ? (q.kind === 'part' ? { $or: [{ kind: 'part' }, { kind: null }, { kind: { $exists: false } }] } : { kind: String(q.kind) }) : {}),
     ...(q.volume === 'none' || q.volume === 'null' ? { volume: null } : {}),
     ...sessionFilter(q),
     ...(q.status ? { status: String(q.status) } : {}),
@@ -140,7 +140,7 @@ router.use('/book-parts', crudRouter(BookPart, {
   publicFilters: q => ({
     ...idFilter(q, ['book', 'class', 'volume']),
     ...(q.book === 'none' || q.book === 'null' || q.book === 'ncert' ? { book: null } : {}),
-    ...(q.kind ? { kind: String(q.kind) } : {}),
+    ...(q.kind ? (q.kind === 'part' ? { $or: [{ kind: 'part' }, { kind: null }, { kind: { $exists: false } }] } : { kind: String(q.kind) }) : {}),
     ...(q.volume === 'none' || q.volume === 'null' ? { volume: null } : {}),
     ...sessionFilter(q),
   }),

@@ -189,4 +189,22 @@ export async function initializeNcertManagement() {
       console.error('[ncert-init] Migration v2 failed:', err.message);
     }
   }
+
+  const partKindMigrationId = 'bookpart-kind-backfill-v1';
+  const partKindDone = await migrations.findOne({ _id: partKindMigrationId });
+  if (!partKindDone) {
+    try {
+      const bookPartsCol = db.collection('bookparts');
+      const updated = await bookPartsCol.updateMany(
+        { $or: [{ kind: null }, { kind: { $exists: false } }] },
+        { $set: { kind: 'part' } }
+      );
+      if (updated.modifiedCount > 0) {
+        console.log(`[ncert-init] Backfilled kind: 'part' on ${updated.modifiedCount} bookparts`);
+      }
+      await migrations.updateOne({ _id: partKindMigrationId }, { $setOnInsert: { appliedAt: new Date() } }, { upsert: true });
+    } catch (err) {
+      console.error('[ncert-init] Backfill bookpart kind failed:', err.message);
+    }
+  }
 }
