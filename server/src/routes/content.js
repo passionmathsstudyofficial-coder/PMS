@@ -954,6 +954,12 @@ router.use(
       ],
     },
     beforeWrite: async (doc) => {
+      if (Array.isArray(doc.mcqOptions)) {
+        doc.mcqOptions = doc.mcqOptions.map((opt) => ({
+          ...opt,
+          correct: Boolean(opt.correct || opt.isCorrect),
+        }));
+      }
       if (doc.studyClass) return;
       if (doc.chapter && (!doc.class || !doc.subject || !doc.academicSession)) {
         const ch = await Chapter.findById(doc.chapter).select('class subject academicSession').lean();
@@ -1027,6 +1033,12 @@ router.use(
       ],
     },
     beforeWrite: async (doc) => {
+      if (Array.isArray(doc.mcqOptions)) {
+        doc.mcqOptions = doc.mcqOptions.map((opt) => ({
+          ...opt,
+          correct: Boolean(opt.correct || opt.isCorrect),
+        }));
+      }
       if (doc.studyClass) return;
       if (doc.chapter && (!doc.class || !doc.subject || !doc.academicSession)) {
         const ch = await Chapter.findById(doc.chapter).select('class subject academicSession').lean();

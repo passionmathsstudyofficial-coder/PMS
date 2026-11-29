@@ -1,4 +1,5 @@
 import { resolveStudyCms } from './studyPublic.js';
+import { StudyClass } from '../models/StudyContent.js';
 import { BookClass } from '../models/BookClass.js';
 import {
   AcademicSession,
@@ -1658,6 +1659,13 @@ export async function resolvePath(pathname, { preview = false, page = 1, limit =
   if (segments.length === 0) return { type: 'home' };
 
   if (['important-questions', 'notes-formulas'].includes(segments[0])) {
+    if (segments.length === 2 && /^class-\d+$/i.test(segments[1])) {
+      const clsNum = Number(segments[1].replace(/^class-/i, ''));
+      const studyCls = await StudyClass.findOne({ module: segments[0], number: clsNum }).select('_id').lean();
+      if (studyCls) {
+        return resolveStudyCms([segments[0], 'class', String(studyCls._id)], { preview, override, home, page, limit });
+      }
+    }
     const categoryScope = segments[0] === 'important-questions' && segments[1] === 'category';
     if (!(categoryScope ? [3, 4, 5] : [1, 3]).includes(segments.length)) throw new ApiError(404, 'Page not found');
     return resolveStudyCms(segments, { preview, override, home, page, limit });
