@@ -145,29 +145,9 @@ async function run() {
     console.log('[ensureReferenceBooks] Created sample NCERT Notes resource');
   }
 
-  const samplePaper = await Resource.findOne({ resourceType: 'cbse_sample_papers' });
-  if (!samplePaper && c10) {
-    await Resource.create({
-      class: c10._id,
-      title: {
-        hi: 'सीबीएसई कक्षा 10 गणित 2025-26 सैंपल प्रश्न पत्र (हल सहित)',
-        en: 'CBSE Class 10 Maths 2025-26 Sample Question Paper with Solutions',
-        mixed: 'CBSE Class 10 Maths Sample Paper with Marking Scheme',
-      },
-      description: {
-        hi: 'नवीनतम सीबीएसई पैटर्न पर आधारित मॉडल प्रश्न पत्र और स्टेप-बाय-स्टेप उत्तर कुंजी।',
-        en: 'Latest CBSE pattern model question paper with detailed step-by-step marking scheme.',
-        mixed: 'Latest CBSE pattern model question paper with marking scheme.',
-      },
-      resourceType: 'cbse_sample_papers',
-      downloadAllowed: true,
-      featured: true,
-      status: 'published',
-      isVisible: true,
-      fileSize: '3.4 MB',
-    });
-    console.log('[ensureReferenceBooks] Created sample CBSE Sample Paper resource');
-  }
+  // NOTE: Sample papers are managed by admin via the CBSE Sample Papers admin page.
+  // Do NOT auto-seed a default sample paper resource here — it will show on the
+  // student site even after the admin deletes all papers.
 
   console.log('[ensureReferenceBooks] done!');
 }
