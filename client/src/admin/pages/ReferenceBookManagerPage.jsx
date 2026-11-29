@@ -596,6 +596,16 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
     }
   };
 
+  const getNextChapterNumber = (volId, partId) => {
+    const scoped = chapters.filter((c) => {
+      const matchesVol = volId ? String(c.volume?._id || c.volume) === String(volId) : !c.volume;
+      const matchesPart = partId ? String(c.part?._id || c.part) === String(partId) : true;
+      return matchesVol && matchesPart;
+    });
+    const maxNum = scoped.length > 0 ? Math.max(0, ...scoped.map((c) => Number(c.number) || 0)) : 0;
+    return maxNum + 1;
+  };
+
   // CHAPTER CRUD
   const handleOpenChapterModal = (ch = null, defaultPartId = null, defaultVolumeId = null) => {
     if (ch) {
@@ -610,12 +620,11 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
         part: ch.part?._id || ch.part || '',
       });
     } else {
-      const activePartId = defaultPartId || (selectedPartFilter !== 'all' && selectedPartFilter !== 'none' ? selectedPartFilter : '');
-      const activeVolumeId = defaultVolumeId || (selectedVolumeFilter !== 'all' && selectedVolumeFilter !== 'none' ? selectedVolumeFilter : '');
-      const partChapters = activePartId ? chapters.filter((c) => String(c.part?._id || c.part) === String(activePartId)) : chapters;
+      const activeVolumeId = defaultVolumeId !== null ? defaultVolumeId : (selectedVolumeFilter !== 'all' && selectedVolumeFilter !== 'none' ? selectedVolumeFilter : '');
+      const activePartId = defaultPartId !== null ? defaultPartId : (selectedPartFilter !== 'all' && selectedPartFilter !== 'none' ? selectedPartFilter : '');
       setEditingChapterId(null);
       setChapterForm({
-        number: (partChapters.length || 0) + 1,
+        number: getNextChapterNumber(activeVolumeId, activePartId),
         title: { en: '', hi: '' },
         slug: '',
         shortDescription: { en: '', hi: '' },
@@ -625,6 +634,22 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
       });
     }
     setChapterModal(true);
+  };
+
+  const handleVolumeChangeInChapterModal = (newVolId) => {
+    let nextNum = chapterForm.number;
+    if (!editingChapterId) {
+      nextNum = getNextChapterNumber(newVolId, chapterForm.part || '');
+    }
+    setChapterForm((prev) => ({ ...prev, volume: newVolId, number: nextNum }));
+  };
+
+  const handlePartChangeInChapterModal = (newPartId) => {
+    let nextNum = chapterForm.number;
+    if (!editingChapterId) {
+      nextNum = getNextChapterNumber(chapterForm.volume || '', newPartId);
+    }
+    setChapterForm((prev) => ({ ...prev, part: newPartId, number: nextNum }));
   };
 
   const handleSaveChapter = async (e) => {
@@ -2529,7 +2554,11 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
               <Button
                 type="button"
                 size="sm"
-                onClick={() => handleOpenChapterModal(null)}
+                onClick={() => handleOpenChapterModal(
+                  null,
+                  selectedPartFilter !== 'all' && selectedPartFilter !== 'none' ? selectedPartFilter : null,
+                  selectedVolumeFilter !== 'all' && selectedVolumeFilter !== 'none' ? selectedVolumeFilter : null
+                )}
                 className="h-8 gap-1.5 font-bold text-xs cursor-pointer bg-brand text-white hover:bg-brand/90"
               >
                 <Plus className="size-3.5" />
@@ -2537,6 +2566,55 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
               </Button>
             </div>
           </div>
+
+          {/* Volume Filter Pills */}
+          {volumes.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 pb-2">
+              <span className="text-xs font-bold text-muted-foreground mr-1">{uiText('Filter by Volume')}:</span>
+              <button
+                type="button"
+                onClick={() => setSelectedVolumeFilter('all')}
+                className={cn(
+                  'rounded-lg px-2.5 py-1 text-xs font-bold transition-all cursor-pointer border',
+                  selectedVolumeFilter === 'all'
+                    ? 'bg-brand text-white border-brand shadow-2xs'
+                    : 'bg-background border-border/80 text-muted-foreground hover:bg-muted hover:text-foreground'
+                )}
+              >
+                {uiText('All Volumes')} ({chapters.length})
+              </button>
+              {volumes.map((v) => {
+                const count = chapters.filter((c) => String(c.volume?._id || c.volume) === String(v._id)).length;
+                return (
+                  <button
+                    key={v._id}
+                    type="button"
+                    onClick={() => setSelectedVolumeFilter(v._id)}
+                    className={cn(
+                      'rounded-lg px-2.5 py-1 text-xs font-bold transition-all cursor-pointer border',
+                      selectedVolumeFilter === v._id
+                        ? 'bg-brand text-white border-brand shadow-2xs'
+                        : 'bg-background border-border/80 text-muted-foreground hover:bg-muted hover:text-foreground'
+                    )}
+                  >
+                    Vol {v.number}: {v.title?.en || `Volume ${v.number}`} ({count})
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => setSelectedVolumeFilter('none')}
+                className={cn(
+                  'rounded-lg px-2.5 py-1 text-xs font-bold transition-all cursor-pointer border',
+                  selectedVolumeFilter === 'none'
+                    ? 'bg-brand text-white border-brand shadow-2xs'
+                    : 'bg-background border-border/80 text-muted-foreground hover:bg-muted hover:text-foreground'
+                )}
+              >
+                {uiText('No Volume / Standalone')} ({chapters.filter((c) => !c.volume).length})
+              </button>
+            </div>
+          )}
 
           {/* Part Filter Pills */}
           {parts.length > 0 && (
@@ -2601,12 +2679,20 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
               </thead>
               <tbody>
                 {(() => {
+                  const activeVolMatches = selectedVolumeFilter === 'all' || selectedVolumeFilter === 'none' || volumes.some((v) => v._id === selectedVolumeFilter);
+                  const effectiveVolumeFilter = activeVolMatches ? selectedVolumeFilter : 'all';
                   const activePartMatches = selectedPartFilter === 'all' || selectedPartFilter === 'none' || parts.some((p) => p._id === selectedPartFilter);
                   const effectivePartFilter = activePartMatches ? selectedPartFilter : 'all';
                   const filteredChapters = chapters.filter((ch) => {
-                    if (effectivePartFilter === 'all') return true;
-                    if (effectivePartFilter === 'none') return !ch.part;
-                    return String(ch.part?._id || ch.part) === String(effectivePartFilter);
+                    if (effectiveVolumeFilter !== 'all') {
+                      if (effectiveVolumeFilter === 'none' && ch.volume) return false;
+                      if (effectiveVolumeFilter !== 'none' && String(ch.volume?._id || ch.volume) !== String(effectiveVolumeFilter)) return false;
+                    }
+                    if (effectivePartFilter !== 'all') {
+                      if (effectivePartFilter === 'none' && ch.part) return false;
+                      if (effectivePartFilter !== 'none' && String(ch.part?._id || ch.part) !== String(effectivePartFilter)) return false;
+                    }
+                    return true;
                   });
 
                   if (filteredChapters.length === 0) {
@@ -2624,7 +2710,7 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
                     const partObj = ch.part?.number != null ? ch.part : parts.find((p) => String(p._id) === String(ch.part?._id || ch.part));
                     const partSlug = partObj?.slug;
                     const studentChapterUrl = isNcert
-                      ? `/class-${selectedClass?.number}/maths/${ch.slug}`
+                      ? (volumeObj ? `/class-${selectedClass?.number}/maths/${volumeObj.slug}/${ch.slug}` : `/class-${selectedClass?.number}/maths/${ch.slug}`)
                       : partSlug
                       ? `/reference-solutions/${selectedBook?.slug}/class-${selectedClass?.number}/${partSlug}/${ch.slug}`
                       : `/reference-solutions/${selectedBook?.slug}/class-${selectedClass?.number}/${ch.slug}`;
@@ -3742,7 +3828,7 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
                   <label className="text-xs font-bold block mb-1">{uiText('Volume (Optional)')}</label>
                   <select
                     value={chapterForm.volume || ''}
-                    onChange={(e) => setChapterForm({ ...chapterForm, volume: e.target.value })}
+                    onChange={(e) => handleVolumeChangeInChapterModal(e.target.value)}
                     className="w-full h-8.5 rounded-xl border border-border bg-background px-3 text-xs font-bold"
                   >
                     <option value="">{uiText('No Volume')}</option>
@@ -3757,7 +3843,7 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
                   <label className="text-xs font-bold block mb-1">{uiText('Part (Optional)')}</label>
                   <select
                     value={chapterForm.part || ''}
-                    onChange={(e) => setChapterForm({ ...chapterForm, part: e.target.value })}
+                    onChange={(e) => handlePartChangeInChapterModal(e.target.value)}
                     className="w-full h-8.5 rounded-xl border border-border bg-background px-3 text-xs font-bold"
                   >
                     <option value="">{uiText('No Part')}</option>

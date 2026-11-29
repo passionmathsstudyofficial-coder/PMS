@@ -2004,30 +2004,71 @@ export async function resolvePath(pathname, { preview = false, page = 1, limit =
   }
 
   // Chapter → Topic / Exercise → Question
-  const chapterFilter = previewTarget(override, 'Chapter', { ...chapterScope, slug: segments[2] });
+  let offset = 0;
+  let matchedBookPart = null;
+  if (segments.length >= 3) {
+    const candidatePart = await BookPart.findOne(
+      vis(BookPart, preview, { class: cls._id, book: null, slug: segments[2] })
+    ).lean();
+    if (candidatePart) {
+      matchedBookPart = candidatePart;
+      offset = 1;
+    }
+  }
+
+  if (matchedBookPart && segments.length === 3) {
+    return {
+      type: 'redirect',
+      redirect: `${urls.subject(cls, subject)}#${matchedBookPart.slug}`,
+    };
+  }
+
+  const chapterIndex = 2 + offset;
+  const chapterSlug = segments[chapterIndex];
+  if (!chapterSlug) throw new ApiError(404, 'Page not found');
+
+  const partFilter = matchedBookPart
+    ? (matchedBookPart.kind === 'volume' ? { volume: matchedBookPart._id } : { part: matchedBookPart._id })
+    : {};
+
+  const chapterFilter = previewTarget(override, 'Chapter', { ...chapterScope, ...partFilter, slug: chapterSlug });
   if (['Exercise', 'Question', 'Topic'].includes(override?.entityType)) chapterFilter._id = override.data?.chapter;
   const chapter = await Chapter.findOne(vis(Chapter, preview, chapterFilter)).populate([
     { path: 'image', select: MEDIA_SELECT },
     { path: 'featuredImage', select: MEDIA_SELECT },
     { path: 'introVideo', select: VIDEO_SELECT },
     { path: 'pdfFile', select: MEDIA_SELECT },
+    { path: 'volume', select: 'number title slug kind' },
+    { path: 'part', select: 'number title slug kind' },
     { path: 'seo.ogImage', select: MEDIA_SELECT },
   ]);
   if (!chapter) throw new ApiError(404, 'अध्याय not found');
-  if (segments.length === 3 && applyOverride(chapter, override, 'Chapter')) {
+  if (segments.length === 3 + offset && applyOverride(chapter, override, 'Chapter')) {
     await chapter.populate([
       { path: 'image', select: MEDIA_SELECT },
       { path: 'featuredImage', select: MEDIA_SELECT },
       { path: 'introVideo', select: VIDEO_SELECT },
       { path: 'pdfFile', select: MEDIA_SELECT },
+      { path: 'volume', select: 'number title slug kind' },
+      { path: 'part', select: 'number title slug kind' },
     ]);
   }
   const ch = chapter.toObject();
   const chapterUrl = urls.chapter(cls, subject, ch);
   const chapterLabel = term(terms, 'chapter', ch.number);
   const chapterCrumb = { label: chapterLabel, url: chapterUrl };
+  const partCrumb = matchedBookPart
+    ? {
+        label: {
+          en: matchedBookPart.title?.en || `${matchedBookPart.kind === 'volume' ? 'Volume' : 'Part'} ${matchedBookPart.number}`,
+          hi: matchedBookPart.title?.hi || `${matchedBookPart.kind === 'volume' ? 'वॉल्यूम' : 'भाग'} ${matchedBookPart.number}`,
+        },
+        url: `${urls.subject(cls, subject)}#${matchedBookPart.slug}`,
+      }
+    : null;
+  const effectiveCrumbsBase = partCrumb ? [...crumbsBase, partCrumb] : crumbsBase;
 
-  if (segments.length === 3) {
+  if (segments.length === 3 + offset) {
     const [topics, exercises, resources, books, notes, importantQuestions] = await Promise.all([
       Topic.find(vis(Topic, preview, { chapter: ch._id }))
         .sort({ sortOrder: 1, number: 1 })
@@ -2093,7 +2134,7 @@ export async function resolvePath(pathname, { preview = false, page = 1, limit =
         prev: nav(siblings[index - 1]),
         next: nav(siblings[index + 1]),
       },
-      breadcrumbs: [...crumbsBase, chapterCrumb],
+      breadcrumbs: [...effectiveCrumbsBase, chapterCrumb],
       related: await relatedFor('Chapter', ch, terms, preview),
       seo: seoFor(ch, {
         title: `Class ${cls.number} Maths ${chapterLabel.hi} – ${pick(ch.title, 'hi')} (${pick(ch.title, 'en')})`,
@@ -2104,9 +2145,9 @@ export async function resolvePath(pathname, { preview = false, page = 1, limit =
     };
   }
 
-  // Check for Topic page route: /class-10/maths/chapter/topic/topic-slug (segments.length === 5)
-  if (segments.length === 5 && segments[3] === 'topic') {
-    const topicDoc = await Topic.findOne(vis(Topic, preview, previewTarget(override, 'Topic', { chapter: ch._id, slug: segments[4] }))).populate([
+  // Check for Topic page route: /class-10/maths/chapter/topic/topic-slug
+  if (segments.length === 5 + offset && segments[3 + offset] === 'topic') {
+    const topicDoc = await Topic.findOne(vis(Topic, preview, previewTarget(override, 'Topic', { chapter: ch._id, slug: segments[4 + offset] }))).populate([
       { path: 'image', select: MEDIA_SELECT },
       { path: 'featuredImage', select: MEDIA_SELECT },
       { path: 'video', select: VIDEO_SELECT },
@@ -2124,13 +2165,14 @@ export async function resolvePath(pathname, { preview = false, page = 1, limit =
         { path: 'attachments.media', select: MEDIA_SELECT },
       ]);
     }
-    return shapeTopic(topicDoc, { cls, subject, ch, preview, override, terms, baseCrumbs: crumbsBase, session: effectiveSession });
+    return shapeTopic(topicDoc, { cls, subject, ch, preview, override, terms, baseCrumbs: effectiveCrumbsBase, session: effectiveSession });
   }
 
-  // Check for segment 3 in 4-segment URLs
-  if (segments.length === 4) {
+  // Check for segment 3+offset in (4+offset)-segment URLs
+  if (segments.length === 4 + offset) {
+    const candidateSlug = segments[3 + offset];
     // 1. Is it a Topic slug directly under Chapter?
-    const topicDoc = await Topic.findOne(vis(Topic, preview, previewTarget(override, 'Topic', { chapter: ch._id, slug: segments[3] }))).populate([
+    const topicDoc = await Topic.findOne(vis(Topic, preview, previewTarget(override, 'Topic', { chapter: ch._id, slug: candidateSlug }))).populate([
       { path: 'image', select: MEDIA_SELECT },
       { path: 'featuredImage', select: MEDIA_SELECT },
       { path: 'video', select: VIDEO_SELECT },
@@ -2148,11 +2190,11 @@ export async function resolvePath(pathname, { preview = false, page = 1, limit =
           { path: 'attachments.media', select: MEDIA_SELECT },
         ]);
       }
-      return shapeTopic(topicDoc, { cls, subject, ch, preview, override, terms, baseCrumbs: crumbsBase, session: effectiveSession });
+      return shapeTopic(topicDoc, { cls, subject, ch, preview, override, terms, baseCrumbs: effectiveCrumbsBase, session: effectiveSession });
     }
 
     // 2. Is it an Exercise?
-    const exercise = await Exercise.findOne(vis(Exercise, preview, previewTarget(override, 'Exercise', { chapter: ch._id, slug: segments[3] }))).populate([
+    const exercise = await Exercise.findOne(vis(Exercise, preview, previewTarget(override, 'Exercise', { chapter: ch._id, slug: candidateSlug }))).populate([
       { path: 'introVideo', select: VIDEO_SELECT },
       { path: 'introVideoEn', select: VIDEO_SELECT },
       { path: 'introVideoHi', select: VIDEO_SELECT },
@@ -2194,7 +2236,7 @@ export async function resolvePath(pathname, { preview = false, page = 1, limit =
           prev: exNav(siblingExercises[exIndex - 1]),
           next: exNav(siblingExercises[exIndex + 1]),
         },
-        breadcrumbs: [...crumbsBase, chapterCrumb, exerciseCrumb],
+        breadcrumbs: [...effectiveCrumbsBase, chapterCrumb, exerciseCrumb],
         related: await relatedFor('Exercise', ex, terms, preview),
         seo: seoFor(ex, {
           title: `${titlePrefix} NCERT Solutions (${pick(ch.title, 'en')})`,
@@ -2208,9 +2250,11 @@ export async function resolvePath(pathname, { preview = false, page = 1, limit =
     throw new ApiError(404, 'Page not found');
   }
 
-  // 5 segments: Question under Exercise
-  if (segments.length === 5) {
-    const exerciseScope = previewTarget(override, 'Exercise', { chapter: ch._id, slug: segments[3] });
+  // (5+offset) segments: Question under Exercise
+  if (segments.length === 5 + offset) {
+    const exerciseSlug = segments[3 + offset];
+    const questionSlug = segments[4 + offset];
+    const exerciseScope = previewTarget(override, 'Exercise', { chapter: ch._id, slug: exerciseSlug });
     if (override?.entityType === 'Question') exerciseScope._id = override.data?.exercise;
     const exercise = await Exercise.findOne(vis(Exercise, preview, exerciseScope));
     if (!exercise) throw new ApiError(404, 'प्रश्नावली not found');
@@ -2220,7 +2264,7 @@ export async function resolvePath(pathname, { preview = false, page = 1, limit =
     const exerciseCrumb = { label: exerciseLabel, url: exerciseUrl };
     const titlePrefix = `Class ${cls.number} Maths ${chapterLabel.hi} ${exerciseLabel.hi}`;
 
-    const question = await Question.findOne(vis(Question, preview, previewTarget(override, 'Question', { exercise: ex._id, slug: segments[4] }))).populate([
+    const question = await Question.findOne(vis(Question, preview, previewTarget(override, 'Question', { exercise: ex._id, slug: questionSlug }))).populate([
       ...questionPopulate,
       { path: 'seo.ogImage', select: MEDIA_SELECT },
     ]);
@@ -2243,7 +2287,7 @@ export async function resolvePath(pathname, { preview = false, page = 1, limit =
         prev: qNav(siblings[qIndex - 1]),
         next: qNav(siblings[qIndex + 1]),
       },
-      breadcrumbs: [...crumbsBase, chapterCrumb, exerciseCrumb, { label: questionLabel, url: shaped.url }],
+      breadcrumbs: [...effectiveCrumbsBase, chapterCrumb, exerciseCrumb, { label: questionLabel, url: shaped.url }],
       related: await relatedFor('Question', q, terms, preview),
       seo: seoFor(q, {
         title: `${titlePrefix} ${questionLabel.hi} Solution`,

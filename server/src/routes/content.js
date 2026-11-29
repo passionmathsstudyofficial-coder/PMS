@@ -276,6 +276,9 @@ router.use(
       ],
     },
     beforeWrite: async (doc) => {
+      if (!doc.book || doc.book === 'none' || doc.book === 'null' || doc.book === 'ncert') {
+        doc.book = null;
+      }
       if (doc.volume === '' || doc.volume === 'none' || doc.volume === 'null') {
         doc.volume = null;
       }
@@ -284,6 +287,13 @@ router.use(
       }
       if (!doc.academicSession) {
         doc.academicSession = '2026-27';
+      }
+      if (doc.volume) {
+        const volDoc = await BookPart.findById(doc.volume).select('book class').lean();
+        if (volDoc) {
+          if (!doc.book && volDoc.book) doc.book = volDoc.book;
+          if (!doc.class && volDoc.class) doc.class = volDoc.class;
+        }
       }
       if (doc.part) {
         const partDoc = await BookPart.findById(doc.part).select('book class').lean();

@@ -8,12 +8,21 @@ export const urls = {
   resources: (c, s) => `/${c.slug}/${s.slug}/resources`,
   books: (c, s) => `/${c.slug}/${s.slug}/books`,
   importantQuestions: (c, s) => `/${c.slug}/${s.slug}/important-questions`,
-  chapter: (c, s, ch) => `/${c.slug}/${s.slug}/${ch.slug}`,
-  chapterResources: (c, s, ch) => `/${c.slug}/${s.slug}/${ch.slug}/resources`,
-  chapterBooks: (c, s, ch) => `/${c.slug}/${s.slug}/${ch.slug}/books`,
-  topic: (c, s, ch, t) => `/${c.slug}/${s.slug}/${ch.slug}/topic/${t.slug}`,
-  exercise: (c, s, ch, e) => `/${c.slug}/${s.slug}/${ch.slug}/${e.slug}`,
-  question: (c, s, ch, e, q) => `/${c.slug}/${s.slug}/${ch.slug}/${e.slug}/${q.slug}`,
+  chapter: (c, s, ch) => {
+    const volSlug = ch?.volume && typeof ch.volume === 'object' ? ch.volume.slug : null;
+    const partSlug = ch?.part && typeof ch.part === 'object' ? ch.part.slug : null;
+    const prefix = volSlug || partSlug;
+    const cSlug = c?.slug || c;
+    const sSlug = s?.slug || s;
+    const chSlug = ch?.slug || ch;
+    if (prefix) return `/${cSlug}/${sSlug}/${prefix}/${chSlug}`;
+    return `/${cSlug}/${sSlug}/${chSlug}`;
+  },
+  chapterResources: (c, s, ch) => `${urls.chapter(c, s, ch)}/resources`,
+  chapterBooks: (c, s, ch) => `${urls.chapter(c, s, ch)}/books`,
+  topic: (c, s, ch, t) => `${urls.chapter(c, s, ch)}/topic/${t?.slug || t}`,
+  exercise: (c, s, ch, e) => `${urls.chapter(c, s, ch)}/${e?.slug || e}`,
+  question: (c, s, ch, e, q) => `${urls.exercise(c, s, ch, e)}/${q?.slug || q}`,
   page: (p) => `/${p.slug}`,
   studyMaterials: () => '/study-materials',
   studyMaterialCategory: (cat) => `/study-materials/${cat}`,

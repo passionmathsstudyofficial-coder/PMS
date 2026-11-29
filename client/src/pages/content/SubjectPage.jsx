@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { uiText } from '@/lib/uiLanguage.js';
 import { useUiLanguage } from '@/lib/useUiTranslation.jsx';
 import { ArrowRight, BookOpen, Layers, ListOrdered, NotebookPen, Star } from 'lucide-react';
@@ -66,6 +67,28 @@ export default function SubjectPage({ data, breadcrumbs }) {
   const questionTotal = chapters.reduce((sum, c) => sum + c.questionCount, 0);
   const className = t(cls.name) || `${term('class')} ${cls.number} ${t(subject.name)}`;
 
+  const hasVolumes = chapters.some((c) => c.volume);
+  const volumeGroups = useMemo(() => {
+    if (!hasVolumes) return null;
+    const volMap = new Map();
+    const unassigned = [];
+    for (const ch of chapters) {
+      if (ch.volume && (ch.volume._id || ch.volume.number)) {
+        const key = String(ch.volume._id || ch.volume.number);
+        if (!volMap.has(key)) {
+          volMap.set(key, { volume: ch.volume, chapters: [] });
+        }
+        volMap.get(key).chapters.push(ch);
+      } else {
+        unassigned.push(ch);
+      }
+    }
+    const sortedGroups = Array.from(volMap.values()).sort(
+      (a, b) => (Number(a.volume.number) || 0) - (Number(b.volume.number) || 0)
+    );
+    return { groups: sortedGroups, unassigned };
+  }, [chapters, hasVolumes]);
+
   const quickLinks = [
     { icon: BookOpen, label: term('ncertSolutions'), href: '#chapters', meta: `${chapters.length} ${term('chapter')}` },
     { icon: Layers, label: term('chapterWise'), href: '#chapters', meta: `${chapters.length}` },
@@ -119,11 +142,55 @@ export default function SubjectPage({ data, breadcrumbs }) {
             {term('chapterWise')}
           </h2>
           {chapters.length ? (
-            <ol className="space-y-3">
-              {chapters.map((chapter) => (
-                <ChapterRow key={chapter._id} chapter={chapter} />
-              ))}
-            </ol>
+            hasVolumes && volumeGroups ? (
+              <div className="space-y-8">
+                {volumeGroups.groups.map((group) => {
+                  const volTitle = t(group.volume.title) || `${uiText('Volume')} ${group.volume.number}`;
+                  return (
+                    <div key={group.volume._id || group.volume.number} id={group.volume.slug || `volume-${group.volume.number}`} className="rounded-2xl border bg-card/50 p-4 sm:p-6 shadow-xs">
+                      <div className="flex items-center justify-between pb-3 mb-4 border-b">
+                        <div className="flex items-center gap-3">
+                          <span className="inline-flex items-center justify-center size-8 rounded-lg bg-brand/10 text-brand font-bold text-sm">
+                            V{group.volume.number}
+                          </span>
+                          <div>
+                            <h3 className="text-lg font-bold text-foreground">
+                              {volTitle}
+                            </h3>
+                            <span className="text-xs text-muted-foreground">
+                              {group.chapters.length} {term('chapter')}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                      <ol className="space-y-3">
+                        {group.chapters.map((chapter) => (
+                          <ChapterRow key={chapter._id} chapter={chapter} />
+                        ))}
+                      </ol>
+                    </div>
+                  );
+                })}
+                {volumeGroups.unassigned.length > 0 && (
+                  <div className="rounded-2xl border bg-card/50 p-4 sm:p-6 shadow-xs">
+                    <h3 className="text-base font-bold text-foreground mb-3 pb-2 border-b">
+                      {uiText('Other Chapters')}
+                    </h3>
+                    <ol className="space-y-3">
+                      {volumeGroups.unassigned.map((chapter) => (
+                        <ChapterRow key={chapter._id} chapter={chapter} />
+                      ))}
+                    </ol>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <ol className="space-y-3">
+                {chapters.map((chapter) => (
+                  <ChapterRow key={chapter._id} chapter={chapter} />
+                ))}
+              </ol>
+            )
           ) : (
             <EmptyState title={term('comingSoon')} description={`${className} — ${term('chapter')}`} />
           )}
