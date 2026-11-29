@@ -50,7 +50,7 @@ chapterSchema.index(
 );
 chapterSchema.index(
   { book: 1, class: 1, volume: 1, part: 1, academicSession: 1, number: 1 },
-  { unique: true, partialFilterExpression: { book: { $type: 'objectId' }, part: { $type: 'objectId' } } }
+  { unique: true, partialFilterExpression: { book: { $type: 'objectId' }, volume: { $type: 'objectId' } } }
 );
 chapterSchema.index({ class: 1, subject: 1, sortOrder: 1, number: 1 });
 chapterSchema.index({ searchText: 'text' }, { default_language: 'none' });

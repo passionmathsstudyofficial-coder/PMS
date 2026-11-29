@@ -1232,11 +1232,20 @@ async function resolveReferenceSolutionsPath(segments, { preview, page, limit, s
     url: urls.referenceBookPart(book, cls, p),
     chapters: chapters.filter((c) => String(c.part?._id || c.part) === String(p._id)),
   }));
-  const volumesWithChapters = rawVolumes.map((v) => ({
-    ...v,
-    url: urls.referenceBookPart(book, cls, v),
-    chapters: chapters.filter((c) => String(c.volume?._id || c.volume) === String(v._id)),
-  }));
+  const volumesWithChapters = rawVolumes.map((v) => {
+    const volParts = partsWithChapters.filter((p) => String(p.volume?._id || p.volume) === String(v._id));
+    const volChapters = chapters.filter((c) => String(c.volume?._id || c.volume) === String(v._id));
+    const standaloneVolChapters = volParts.length > 0
+      ? volChapters.filter((c) => !c.part)
+      : volChapters;
+    return {
+      ...v,
+      url: urls.referenceBookPart(book, cls, v),
+      parts: volParts,
+      chapters: volChapters,
+      standaloneChapters: standaloneVolChapters,
+    };
+  });
   const unassignedChapters = chapters.filter((c) => !c.part && !c.volume);
 
   if (segments.length === 3) {

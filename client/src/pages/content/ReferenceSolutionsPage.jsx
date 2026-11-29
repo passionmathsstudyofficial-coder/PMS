@@ -291,308 +291,211 @@ export default function ReferenceSolutionsPage({ data, breadcrumbs, path, previe
               <div className="space-y-6">
                 <h2 className="font-heading text-lg font-bold text-foreground">{uiText("Class")}{' '}{cls.number} {uiText("Chapters & Exercises")}</h2>
 
-                {hasParts && parts.length > 0 ? (
-                  <div className="space-y-6">
-                    {parts.map((p) => (
-                      <div key={p._id || p.slug} className="rounded-2xl border bg-card p-5 shadow-xs space-y-4">
-                        <div className="flex flex-col justify-between gap-2 border-b pb-3 sm:flex-row sm:items-center">
-                          <div>
-                            <div className="flex items-center gap-2">
-                              <span className="rounded-md bg-brand/10 px-2.5 py-0.5 text-xs font-extrabold uppercase text-brand">
-                                {uiText("Part")}{' '}{p.number}
-                              </span>
-                              <h3 className="font-heading text-base font-bold text-foreground">
-                                {t(p.title) || `${uiText("Part")} ${p.number}`}
-                              </h3>
-                            </div>
-                            {p.shortDescription && (
-                              <p className="mt-1 text-xs text-muted-foreground">{t(p.shortDescription)}</p>
-                            )}
-                          </div>
-                          {p.url && (
-                            <Button size="sm" variant="outline" className="h-7 text-xs font-semibold self-start sm:self-auto" asChild>
-                              <Link to={p.url}>
-                                {uiText("View Part")} {p.number} →
-                              </Link>
+                {(() => {
+                  const renderCard = (ch) => (
+                    <div key={ch._id} className="rounded-xl border bg-background/60 p-4 shadow-2xs transition hover:border-brand/40">
+                      <div className="mb-2 flex flex-col justify-between gap-1 sm:flex-row sm:items-center">
+                        <Link to={ch.url} className="group">
+                          <span className="text-xs font-bold text-brand uppercase">{uiText("Chapter")}{' '}{ch.number}</span>
+                          <h4 className="font-heading text-sm font-bold text-foreground group-hover:text-brand">
+                            {cleanChTitle(t(ch.title)) || cleanChTitle(ch.title?.en) || cleanChTitle(ch.title?.hi) || `Chapter ${ch.number}`}
+                          </h4>
+                        </Link>
+                        <div className="flex gap-2">
+                          {ch.pdfUrl && (
+                            <Button size="sm" variant="outline" className="h-6 text-[11px]" onClick={() => openPdf(ch.pdfUrl, `${t(ch.title)} PDF`)}>
+                              <Eye className="mr-1 size-3" /> PDF
                             </Button>
                           )}
+                          <Button size="sm" variant="ghost" className="h-6 text-[11px]" asChild>
+                            <Link to={ch.url}>{uiText("Chapter Page →")}</Link>
+                          </Button>
                         </div>
+                      </div>
+                      {ch.exercises?.length > 0 && (
+                        <div className="border-t border-border/50 pt-2">
+                          <p className="mb-1 text-[10px] font-bold text-muted-foreground uppercase">{uiText("Exercises:")}</p>
+                          <div className="flex flex-wrap gap-1.5">
+                            {ch.exercises.map((ex) => (
+                              <Link
+                                key={ex.slug || ex.number}
+                                to={ex.url || `${ch.url}/${ex.slug}`}
+                                className="rounded-md border bg-background px-2.5 py-0.5 text-xs font-bold transition hover:border-brand hover:bg-brand hover:text-white"
+                              >
+                                {uiText("Exercise")}{' '}{ex.number}
+                              </Link>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
 
-                        {(!p.chapters || p.chapters.length === 0) ? (
-                          <p className="text-xs text-muted-foreground italic py-2">
-                            {uiText("No chapters in this part yet.")}
-                          </p>
-                        ) : (
-                          <div className="space-y-3">
-                            {p.chapters.map((ch) => (
-                              <div key={ch._id} className="rounded-xl border bg-background/60 p-4 shadow-2xs transition hover:border-brand/40">
-                                <div className="mb-2 flex flex-col justify-between gap-1 sm:flex-row sm:items-center">
-                                  <Link to={ch.url} className="group">
-                                    <span className="text-xs font-bold text-brand uppercase">
-                                      {uiText("Chapter")}{' '}{ch.number}
-                                    </span>
-                                    <h4 className="font-heading text-sm font-bold text-foreground group-hover:text-brand">
-                                      {cleanChTitle(t(ch.title)) || cleanChTitle(ch.title?.en) || cleanChTitle(ch.title?.hi) || `Chapter ${ch.number}`}
-                                    </h4>
-                                  </Link>
-                                  <div className="flex gap-2">
-                                    {ch.pdfUrl && (
-                                      <Button size="sm" variant="outline" className="h-6 text-[11px]" onClick={() => openPdf(ch.pdfUrl, `${t(ch.title)} PDF`)}>
-                                        <Eye className="mr-1 size-3" /> PDF
-                                      </Button>
-                                    )}
-                                    <Button size="sm" variant="ghost" className="h-6 text-[11px]" asChild>
-                                      <Link to={ch.url}>{uiText("Chapter Page →")}</Link>
-                                    </Button>
-                                  </div>
+                  if (hasVolumes && volumes.length > 1) {
+                    return (
+                      <div className="space-y-6">
+                        {volumes.map((v) => (
+                          <div key={v._id || v.slug} className="rounded-2xl border bg-card p-5 shadow-xs space-y-4">
+                            <div className="flex flex-col justify-between gap-2 border-b pb-3 sm:flex-row sm:items-center">
+                              <div>
+                                <div className="flex items-center gap-2">
+                                  <span className="rounded-md bg-brand/10 px-2.5 py-0.5 text-xs font-extrabold uppercase text-brand">
+                                    {uiText("Volume")}{' '}{v.number}
+                                  </span>
+                                  <h3 className="font-heading text-base font-bold text-foreground">
+                                    {t(v.title) || `${uiText("Volume")} ${v.number}`}
+                                  </h3>
                                 </div>
-                                {ch.exercises?.length > 0 && (
-                                  <div className="border-t border-border/50 pt-2">
-                                    <p className="mb-1 text-[10px] font-bold text-muted-foreground uppercase">{uiText("Exercises:")}</p>
-                                    <div className="flex flex-wrap gap-1.5">
-                                      {ch.exercises.map((ex) => (
-                                        <Link
-                                          key={ex.slug || ex.number}
-                                          to={ex.url || `${ch.url}/${ex.slug}`}
-                                          className="rounded-md border bg-background px-2.5 py-0.5 text-xs font-bold transition hover:border-brand hover:bg-brand hover:text-white"
-                                        >
-                                          {uiText("Exercise")}{' '}{ex.number}
-                                        </Link>
-                                      ))}
+                                {v.shortDescription && (
+                                  <p className="mt-1 text-xs text-muted-foreground">{t(v.shortDescription)}</p>
+                                )}
+                              </div>
+                              {v.url && (
+                                <Button size="sm" variant="outline" className="h-7 text-xs font-semibold self-start sm:self-auto" asChild>
+                                  <Link to={v.url}>
+                                    {uiText("View Volume")} {v.number} →
+                                  </Link>
+                                </Button>
+                              )}
+                            </div>
+
+                            {v.parts && v.parts.length > 0 ? (
+                              <div className="space-y-4">
+                                {v.parts.map((p) => (
+                                  <div key={p._id || p.slug} className="rounded-xl border bg-background/50 p-4 shadow-2xs space-y-3">
+                                    <div className="flex items-center justify-between border-b pb-2">
+                                      <div className="flex items-center gap-2">
+                                        <span className="rounded-md bg-indigo-500/10 px-2 py-0.5 text-xs font-bold text-indigo-600">
+                                          {uiText("Part")}{' '}{p.number}
+                                        </span>
+                                        <h4 className="font-heading text-sm font-bold text-foreground">
+                                          {t(p.title) || `${uiText("Part")} ${p.number}`}
+                                        </h4>
+                                      </div>
+                                      {p.url && (
+                                        <Button size="sm" variant="ghost" className="h-6 text-[11px]" asChild>
+                                          <Link to={p.url}>{uiText("View Part")} {p.number} →</Link>
+                                        </Button>
+                                      )}
+                                    </div>
+                                    {(!p.chapters || p.chapters.length === 0) ? (
+                                      <p className="text-xs text-muted-foreground italic py-1">
+                                        {uiText("No chapters in this part yet.")}
+                                      </p>
+                                    ) : (
+                                      <div className="space-y-3">
+                                        {p.chapters.map((ch) => renderCard(ch))}
+                                      </div>
+                                    )}
+                                  </div>
+                                ))}
+                                {v.standaloneChapters?.length > 0 && (
+                                  <div className="rounded-xl border bg-background/50 p-4 shadow-2xs space-y-3">
+                                    <h4 className="font-heading text-sm font-bold text-foreground border-b pb-2">
+                                      {uiText("Standalone Chapters")}
+                                    </h4>
+                                    <div className="space-y-3">
+                                      {v.standaloneChapters.map((ch) => renderCard(ch))}
                                     </div>
                                   </div>
                                 )}
                               </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    ))}
-
-                    {/* Unassigned / General chapters if any */}
-                    {unassignedChapters?.length > 0 && (
-                      <div className="rounded-2xl border bg-card p-5 shadow-xs space-y-3">
-                        <div className="border-b pb-2">
-                          <h3 className="font-heading text-base font-bold text-foreground">
-                            {uiText("Additional Chapters")}
-                          </h3>
-                        </div>
-                        <div className="space-y-3">
-                          {unassignedChapters.map((ch) => (
-                            <div key={ch._id} className="rounded-xl border bg-background/60 p-4 shadow-2xs transition hover:border-brand/40">
-                              <div className="mb-2 flex flex-col justify-between gap-1 sm:flex-row sm:items-center">
-                                <Link to={ch.url} className="group">
-                                  <span className="text-xs font-bold text-brand uppercase">{uiText("Chapter")}{' '}{ch.number}</span>
-                                  <h4 className="font-heading text-sm font-bold text-foreground group-hover:text-brand">
-                                    {cleanChTitle(t(ch.title)) || cleanChTitle(ch.title?.en) || cleanChTitle(ch.title?.hi) || `Chapter ${ch.number}`}
-                                  </h4>
-                                </Link>
-                                <div className="flex gap-2">
-                                  {ch.pdfUrl && (
-                                    <Button size="sm" variant="outline" className="h-6 text-[11px]" onClick={() => openPdf(ch.pdfUrl, `${t(ch.title)} PDF`)}>
-                                      <Eye className="mr-1 size-3" /> PDF
-                                    </Button>
-                                  )}
-                                  <Button size="sm" variant="ghost" className="h-6 text-[11px]" asChild>
-                                    <Link to={ch.url}>{uiText("Chapter Page →")}</Link>
-                                  </Button>
-                                </div>
+                            ) : (!v.chapters || v.chapters.length === 0) ? (
+                              <p className="text-xs text-muted-foreground italic py-2">
+                                {uiText("No chapters in this volume yet.")}
+                              </p>
+                            ) : (
+                              <div className="space-y-3">
+                                {v.chapters.map((ch) => renderCard(ch))}
                               </div>
-                              {ch.exercises?.length > 0 && (
-                                <div className="border-t border-border/50 pt-2">
-                                  <div className="flex flex-wrap gap-1.5">
-                                    {ch.exercises.map((ex) => (
-                                      <Link
-                                        key={ex.slug || ex.number}
-                                        to={ex.url || `${ch.url}/${ex.slug}`}
-                                        className="rounded-md border bg-background px-2.5 py-0.5 text-xs font-bold transition hover:border-brand hover:bg-brand hover:text-white"
-                                      >
-                                        {uiText("Exercise")}{' '}{ex.number}
-                                      </Link>
-                                    ))}
-                                  </div>
-                                </div>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                ) : hasVolumes && volumes.length > 0 ? (
-                  <div className="space-y-6">
-                    {volumes.map((v) => (
-                      <div key={v._id || v.slug} className="rounded-2xl border bg-card p-5 shadow-xs space-y-4">
-                        <div className="flex flex-col justify-between gap-2 border-b pb-3 sm:flex-row sm:items-center">
-                          <div>
-                            <div className="flex items-center gap-2">
-                              <span className="rounded-md bg-brand/10 px-2.5 py-0.5 text-xs font-extrabold uppercase text-brand">
-                                {uiText("Volume")}{' '}{v.number}
-                              </span>
+                            )}
+                          </div>
+                        ))}
+
+                        {unassignedChapters?.length > 0 && (
+                          <div className="rounded-2xl border bg-card p-5 shadow-xs space-y-3">
+                            <div className="border-b pb-2">
                               <h3 className="font-heading text-base font-bold text-foreground">
-                                {t(v.title) || `${uiText("Volume")} ${v.number}`}
+                                {uiText("Additional Chapters")}
                               </h3>
                             </div>
-                            {v.shortDescription && (
-                              <p className="mt-1 text-xs text-muted-foreground">{t(v.shortDescription)}</p>
-                            )}
+                            <div className="space-y-3">
+                              {unassignedChapters.map((ch) => renderCard(ch))}
+                            </div>
                           </div>
-                          {v.url && (
-                            <Button size="sm" variant="outline" className="h-7 text-xs font-semibold self-start sm:self-auto" asChild>
-                              <Link to={v.url}>
-                                {uiText("View Volume")} {v.number} →
-                              </Link>
-                            </Button>
-                          )}
-                        </div>
+                        )}
+                      </div>
+                    );
+                  }
 
-                        {(!v.chapters || v.chapters.length === 0) ? (
-                          <p className="text-xs text-muted-foreground italic py-2">
-                            {uiText("No chapters in this volume yet.")}
-                          </p>
-                        ) : (
-                          <div className="space-y-3">
-                            {v.chapters.map((ch) => (
-                              <div key={ch._id} className="rounded-xl border bg-background/60 p-4 shadow-2xs transition hover:border-brand/40">
-                                <div className="mb-2 flex flex-col justify-between gap-1 sm:flex-row sm:items-center">
-                                  <Link to={ch.url} className="group">
-                                    <span className="text-xs font-bold text-brand uppercase">
-                                      {uiText("Chapter")}{' '}{ch.number}
-                                    </span>
-                                    <h4 className="font-heading text-sm font-bold text-foreground group-hover:text-brand">
-                                      {cleanChTitle(t(ch.title)) || cleanChTitle(ch.title?.en) || cleanChTitle(ch.title?.hi) || `Chapter ${ch.number}`}
-                                    </h4>
-                                  </Link>
-                                  <div className="flex gap-2">
-                                    {ch.pdfUrl && (
-                                      <Button size="sm" variant="outline" className="h-6 text-[11px]" onClick={() => openPdf(ch.pdfUrl, `${t(ch.title)} PDF`)}>
-                                        <Eye className="mr-1 size-3" /> PDF
-                                      </Button>
-                                    )}
-                                    <Button size="sm" variant="ghost" className="h-6 text-[11px]" asChild>
-                                      <Link to={ch.url}>{uiText("Chapter Page →")}</Link>
-                                    </Button>
-                                  </div>
+                  if (hasParts && parts.length > 0) {
+                    return (
+                      <div className="space-y-6">
+                        {parts.map((p) => (
+                          <div key={p._id || p.slug} className="rounded-2xl border bg-card p-5 shadow-xs space-y-4">
+                            <div className="flex flex-col justify-between gap-2 border-b pb-3 sm:flex-row sm:items-center">
+                              <div>
+                                <div className="flex items-center gap-2">
+                                  <span className="rounded-md bg-brand/10 px-2.5 py-0.5 text-xs font-extrabold uppercase text-brand">
+                                    {uiText("Part")}{' '}{p.number}
+                                  </span>
+                                  <h3 className="font-heading text-base font-bold text-foreground">
+                                    {t(p.title) || `${uiText("Part")} ${p.number}`}
+                                  </h3>
                                 </div>
-                                {ch.exercises?.length > 0 && (
-                                  <div className="border-t border-border/50 pt-2">
-                                    <p className="mb-1 text-[10px] font-bold text-muted-foreground uppercase">{uiText("Exercises:")}</p>
-                                    <div className="flex flex-wrap gap-1.5">
-                                      {ch.exercises.map((ex) => (
-                                        <Link
-                                          key={ex.slug || ex.number}
-                                          to={ex.url || `${ch.url}/${ex.slug}`}
-                                          className="rounded-md border bg-background px-2.5 py-0.5 text-xs font-bold transition hover:border-brand hover:bg-brand hover:text-white"
-                                        >
-                                          {uiText("Exercise")}{' '}{ex.number}
-                                        </Link>
-                                      ))}
-                                    </div>
-                                  </div>
+                                {p.shortDescription && (
+                                  <p className="mt-1 text-xs text-muted-foreground">{t(p.shortDescription)}</p>
                                 )}
                               </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    ))}
-
-                    {/* Unassigned / General chapters if any */}
-                    {unassignedChapters?.length > 0 && (
-                      <div className="rounded-2xl border bg-card p-5 shadow-xs space-y-3">
-                        <div className="border-b pb-2">
-                          <h3 className="font-heading text-base font-bold text-foreground">
-                            {uiText("Additional Chapters")}
-                          </h3>
-                        </div>
-                        <div className="space-y-3">
-                          {unassignedChapters.map((ch) => (
-                            <div key={ch._id} className="rounded-xl border bg-background/60 p-4 shadow-2xs transition hover:border-brand/40">
-                              <div className="mb-2 flex flex-col justify-between gap-1 sm:flex-row sm:items-center">
-                                <Link to={ch.url} className="group">
-                                  <span className="text-xs font-bold text-brand uppercase">{uiText("Chapter")}{' '}{ch.number}</span>
-                                  <h4 className="font-heading text-sm font-bold text-foreground group-hover:text-brand">
-                                    {cleanChTitle(t(ch.title)) || cleanChTitle(ch.title?.en) || cleanChTitle(ch.title?.hi) || `Chapter ${ch.number}`}
-                                  </h4>
-                                </Link>
-                                <div className="flex gap-2">
-                                  {ch.pdfUrl && (
-                                    <Button size="sm" variant="outline" className="h-6 text-[11px]" onClick={() => openPdf(ch.pdfUrl, `${t(ch.title)} PDF`)}>
-                                      <Eye className="mr-1 size-3" /> PDF
-                                    </Button>
-                                  )}
-                                  <Button size="sm" variant="ghost" className="h-6 text-[11px]" asChild>
-                                    <Link to={ch.url}>{uiText("Chapter Page →")}</Link>
-                                  </Button>
-                                </div>
-                              </div>
-                              {ch.exercises?.length > 0 && (
-                                <div className="border-t border-border/50 pt-2">
-                                  <div className="flex flex-wrap gap-1.5">
-                                    {ch.exercises.map((ex) => (
-                                      <Link
-                                        key={ex.slug || ex.number}
-                                        to={ex.url || `${ch.url}/${ex.slug}`}
-                                        className="rounded-md border bg-background px-2.5 py-0.5 text-xs font-bold transition hover:border-brand hover:bg-brand hover:text-white"
-                                      >
-                                        {uiText("Exercise")}{' '}{ex.number}
-                                      </Link>
-                                    ))}
-                                  </div>
-                                </div>
+                              {p.url && (
+                                <Button size="sm" variant="outline" className="h-7 text-xs font-semibold self-start sm:self-auto" asChild>
+                                  <Link to={p.url}>
+                                    {uiText("View Part")} {p.number} →
+                                  </Link>
+                                </Button>
                               )}
                             </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                ) : chapters.length === 0 ? (
-                  <EmptyState title={uiText("No chapters found")} description={uiText("Chapters for this reference book will appear here.")} />
-                ) : (
-                  <div className="space-y-4">
-                    {chapters.map((ch) => (
-                      <div key={ch._id} className="rounded-2xl border bg-card p-5 shadow-xs transition hover:border-brand/40">
-                        <div className="mb-3 flex flex-col justify-between gap-1 sm:flex-row sm:items-center">
-                          <Link to={ch.url} className="group">
-                            <span className="text-xs font-bold text-brand uppercase">{uiText("Chapter")}{' '}{ch.number}</span>
-                            <h3 className="font-heading text-base font-bold text-foreground group-hover:text-brand">
-                              {cleanChTitle(t(ch.title)) || cleanChTitle(ch.title?.en) || cleanChTitle(ch.title?.hi) || `Chapter ${ch.number}`}
-                            </h3>
-                          </Link>
 
-                          <div className="flex gap-2">
-                            {ch.pdfUrl && (
-                              <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => openPdf(ch.pdfUrl, `${t(ch.title)} PDF`)}>
-                                <Eye className="mr-1 size-3" /> PDF
-                              </Button>
+                            {(!p.chapters || p.chapters.length === 0) ? (
+                              <p className="text-xs text-muted-foreground italic py-2">
+                                {uiText("No chapters in this part yet.")}
+                              </p>
+                            ) : (
+                              <div className="space-y-3">
+                                {p.chapters.map((ch) => renderCard(ch))}
+                              </div>
                             )}
-                            <Button size="sm" variant="ghost" className="h-7 text-xs" asChild>
-                              <Link to={ch.url}>{uiText("Chapter Page →")}</Link>
-                            </Button>
                           </div>
-                        </div>
+                        ))}
 
-                        {/* Clickable exercise pills */}
-                        {ch.exercises?.length > 0 && (
-                          <div className="border-t pt-3">
-                            <p className="mb-2 text-[11px] font-bold text-muted-foreground uppercase">{uiText("Exercises:")}</p>
-                            <div className="flex flex-wrap gap-2">
-                              {ch.exercises.map((ex) => (
-                                <Link
-                                  key={ex.slug || ex.number}
-                                  to={ex.url || `${ch.url}/${ex.slug}`}
-                                  className="rounded-lg border bg-background px-3 py-1 text-xs font-bold transition hover:border-brand hover:bg-brand hover:text-white"
-                                >{uiText("Exercise")}{' '}{ex.number}
-                                </Link>
-                              ))}
+                        {unassignedChapters?.length > 0 && (
+                          <div className="rounded-2xl border bg-card p-5 shadow-xs space-y-3">
+                            <div className="border-b pb-2">
+                              <h3 className="font-heading text-base font-bold text-foreground">
+                                {uiText("Additional Chapters")}
+                              </h3>
+                            </div>
+                            <div className="space-y-3">
+                              {unassignedChapters.map((ch) => renderCard(ch))}
                             </div>
                           </div>
                         )}
                       </div>
-                    ))}
-                  </div>
-                )}
+                    );
+                  }
+
+                  if (chapters.length === 0) {
+                    return (
+                      <EmptyState title={uiText("No chapters found")} description={uiText("Chapters for this reference book will appear here.")} />
+                    );
+                  }
+
+                  return (
+                    <div className="space-y-4">
+                      {chapters.map((ch) => renderCard(ch))}
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* Class Notes if present */}

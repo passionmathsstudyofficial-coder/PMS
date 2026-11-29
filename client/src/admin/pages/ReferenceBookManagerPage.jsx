@@ -599,7 +599,7 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
   const getNextChapterNumber = (volId, partId) => {
     const scoped = chapters.filter((c) => {
       const matchesVol = volId ? String(c.volume?._id || c.volume) === String(volId) : !c.volume;
-      const matchesPart = partId ? String(c.part?._id || c.part) === String(partId) : true;
+      const matchesPart = partId ? String(c.part?._id || c.part) === String(partId) : !c.part;
       return matchesVol && matchesPart;
     });
     const maxNum = scoped.length > 0 ? Math.max(0, ...scoped.map((c) => Number(c.number) || 0)) : 0;
@@ -620,7 +620,7 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
         part: ch.part?._id || ch.part || '',
       });
     } else {
-      const activeVolumeId = defaultVolumeId !== null ? defaultVolumeId : (selectedVolumeFilter !== 'all' && selectedVolumeFilter !== 'none' ? selectedVolumeFilter : '');
+      const activeVolumeId = defaultVolumeId !== null ? defaultVolumeId : (selectedVolumeFilter !== 'all' && selectedVolumeFilter !== 'none' ? selectedVolumeFilter : (volumes[0]?._id || ''));
       const activePartId = defaultPartId !== null ? defaultPartId : (selectedPartFilter !== 'all' && selectedPartFilter !== 'none' ? selectedPartFilter : '');
       setEditingChapterId(null);
       setChapterForm({
@@ -637,11 +637,13 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
   };
 
   const handleVolumeChangeInChapterModal = (newVolId) => {
+    const partValid = !chapterForm.part || parts.some((p) => String(p._id) === String(chapterForm.part) && (!p.volume || String(p.volume?._id || p.volume) === String(newVolId)));
+    const effectivePart = partValid ? (chapterForm.part || '') : '';
     let nextNum = chapterForm.number;
     if (!editingChapterId) {
-      nextNum = getNextChapterNumber(newVolId, chapterForm.part || '');
+      nextNum = getNextChapterNumber(newVolId, effectivePart);
     }
-    setChapterForm((prev) => ({ ...prev, volume: newVolId, number: nextNum }));
+    setChapterForm((prev) => ({ ...prev, volume: newVolId, part: effectivePart, number: nextNum }));
   };
 
   const handlePartChangeInChapterModal = (newPartId) => {
@@ -794,7 +796,10 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
         volume: part.volume?._id || part.volume || '',
       });
     } else {
-      const nextNum = (parts.length || 0) + 1;
+      const defaultVol = selectedVolumeFilter !== 'all' && selectedVolumeFilter !== 'none' ? selectedVolumeFilter : (volumes[0]?._id || '');
+      const scopedParts = parts.filter((p) => (defaultVol ? String(p.volume?._id || p.volume) === String(defaultVol) : true));
+      const maxPartNum = scopedParts.length > 0 ? Math.max(0, ...scopedParts.map((p) => Number(p.number) || 0)) : 0;
+      const nextNum = maxPartNum + 1;
       setEditingPartId(null);
       setPartForm({
         number: nextNum,
@@ -803,10 +808,30 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
         shortDescription: { en: '', hi: '' },
         status: 'published',
         isVisible: true,
-        volume: selectedVolumeFilter !== 'all' && selectedVolumeFilter !== 'none' ? selectedVolumeFilter : '',
+        volume: defaultVol,
       });
     }
     setPartModal(true);
+  };
+
+  const handleVolumeChangeInPartModal = (newVolId) => {
+    let nextNum = partForm.number;
+    if (!editingPartId) {
+      const scopedParts = parts.filter((p) => (newVolId ? String(p.volume?._id || p.volume) === String(newVolId) : !p.volume));
+      const maxPartNum = scopedParts.length > 0 ? Math.max(0, ...scopedParts.map((p) => Number(p.number) || 0)) : 0;
+      nextNum = maxPartNum + 1;
+    }
+    setPartForm((prev) => ({
+      ...prev,
+      volume: newVolId,
+      number: nextNum,
+      slug: `part-${nextNum}`,
+      title: {
+        ...prev.title,
+        en: `Part ${nextNum}`,
+        hi: `भाग ${nextNum}`,
+      },
+    }));
   };
 
   const handleSavePart = async (e) => {
@@ -3847,11 +3872,13 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
                     className="w-full h-8.5 rounded-xl border border-border bg-background px-3 text-xs font-bold"
                   >
                     <option value="">{uiText('No Part')}</option>
-                    {parts.map((p) => (
-                      <option key={p._id} value={p._id}>
-                        Part {p.number}: {p.title?.en || `Part ${p.number}`}
-                      </option>
-                    ))}
+                    {parts
+                      .filter((p) => !chapterForm.volume || !p.volume || String(p.volume?._id || p.volume) === String(chapterForm.volume))
+                      .map((p) => (
+                        <option key={p._id} value={p._id}>
+                          Part {p.number}: {p.title?.en || `Part ${p.number}`}
+                        </option>
+                      ))}
                   </select>
                 </div>
               </div>
@@ -4383,7 +4410,7 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
                 <label className="text-xs font-bold block mb-1">{uiText('Parent Volume (Optional)')}</label>
                 <select
                   value={partForm.volume || ''}
-                  onChange={(e) => setPartForm({ ...partForm, volume: e.target.value })}
+                  onChange={(e) => handleVolumeChangeInPartModal(e.target.value)}
                   className="w-full h-8.5 rounded-xl border border-border bg-background px-3 text-xs font-bold"
                 >
                   <option value="">{uiText('No Parent Volume / Standalone Part')}</option>

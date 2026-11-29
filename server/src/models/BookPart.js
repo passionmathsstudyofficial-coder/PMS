@@ -27,8 +27,15 @@ const bookPartSchema = new Schema(
 );
 
 bookPartSchema.plugin(contentPlugin);
-bookPartSchema.index({ book: 1, class: 1, kind: 1, academicSession: 1, slug: 1 }, { unique: true });
-bookPartSchema.index({ book: 1, class: 1, kind: 1, number: 1 });
+bookPartSchema.index({ book: 1, class: 1, volume: 1, kind: 1, academicSession: 1, slug: 1 }, { unique: true });
+bookPartSchema.index(
+  { book: 1, class: 1, academicSession: 1, number: 1 },
+  { unique: true, partialFilterExpression: { kind: 'volume' } }
+);
+bookPartSchema.index(
+  { book: 1, class: 1, volume: 1, academicSession: 1, number: 1 },
+  { unique: true, partialFilterExpression: { kind: 'part' } }
+);
 bookPartSchema.index({ book: 1, class: 1, kind: 1, sortOrder: 1, number: 1 });
 
 bookPartSchema.pre('validate', function buildSlug() {
