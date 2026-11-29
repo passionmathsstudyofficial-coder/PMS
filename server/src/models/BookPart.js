@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 import { contentPlugin } from './plugins/content.js';
 import { ObjectId, l10n, seo, textL10n } from './schemas/common.js';
-import { slugify } from '../utils/slug.js';
+import { RESERVED_CONTENT_SEGMENTS, normalizeRefId, normalizeSession, slugify } from '../utils/slug.js';
 
 const { Schema } = mongoose;
 
@@ -39,9 +39,15 @@ bookPartSchema.index(
 bookPartSchema.index({ book: 1, class: 1, kind: 1, sortOrder: 1, number: 1 });
 
 bookPartSchema.pre('validate', function buildSlug() {
+  this.book = normalizeRefId(this.book);
+  this.volume = this.kind === 'volume' ? null : normalizeRefId(this.volume);
+  this.academicSession = normalizeSession(this.academicSession);
   const prefix = this.kind === 'volume' ? 'volume' : 'part';
   const defaultSlug = `${prefix}-${this.number}`;
   this.slug = slugify(this.slug || this.title?.en || defaultSlug, defaultSlug);
+  if (RESERVED_CONTENT_SEGMENTS.has(this.slug)) {
+    this.invalidate('slug', 'This slug is reserved');
+  }
 });
 
 export const BookPart = mongoose.model('BookPart', bookPartSchema);

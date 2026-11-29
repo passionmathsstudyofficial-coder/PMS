@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { slugify } from '../utils/slug.js';
+import { normalizeSession, slugify } from '../utils/slug.js';
 import { contentPlugin } from './plugins/content.js';
 import {
   AttachmentSchema,
@@ -35,8 +35,8 @@ const questionSchema = new mongoose.Schema(
     chapter: { type: ObjectId, ref: 'Chapter', index: true },
     class: { type: ObjectId, ref: 'Class', index: true },
     subject: { type: ObjectId, ref: 'Subject', index: true },
-    book: { type: ObjectId, ref: 'Book', index: true },
-    topic: { type: ObjectId, ref: 'Topic', index: true },
+    book: { type: ObjectId, ref: 'Book', default: null, index: true },
+    topic: { type: ObjectId, ref: 'Topic', default: null, index: true },
     academicSession: { type: String, default: '2026-27', trim: true, index: true },
     number: { type: String, required: true, trim: true, maxlength: 40 },
     code: { type: String, default: '', trim: true, maxlength: 60 },
@@ -101,28 +101,31 @@ const questionSchema = new mongoose.Schema(
 
 questionSchema.plugin(contentPlugin);
 questionSchema.index({ exercise: 1, slug: 1 }, { unique: true });
+questionSchema.index({ exercise: 1, number: 1 }, { unique: true, name: 'question_exercise_number_unique' });
 questionSchema.index({ exercise: 1, sortOrder: 1 });
 questionSchema.index({ tags: 1 });
 questionSchema.index({ searchText: 'text' }, { default_language: 'none' });
 
 questionSchema.pre('validate', async function buildQuestion() {
+  this.number = String(this.number ?? '').trim();
   this.slug = slugify(this.slug || `prashn-${this.number}`, `prashn-${this.number}`);
   const exercise = this.exercise
-    ? await mongoose.model('Exercise').findById(this.exercise).select('chapter class subject number academicSession').lean()
+    ? await mongoose.model('Exercise').findById(this.exercise).select('chapter class subject book number academicSession').lean()
     : null;
-  if (exercise) this.academicSession = exercise.academicSession || this.academicSession;
   if (!exercise) {
     this.invalidate('exercise', 'Parent exercise not found');
     return;
   }
+  this.academicSession = normalizeSession(exercise.academicSession || this.academicSession);
   this.chapter = exercise.chapter;
   this.class = exercise.class;
   this.subject = exercise.subject;
   const [chapter, cls] = await Promise.all([
-    mongoose.model('Chapter').findById(exercise.chapter).select('number title book').lean(),
+    mongoose.model('Chapter').findById(exercise.chapter).select('number title book academicSession').lean(),
     mongoose.model('Class').findById(exercise.class).select('number').lean(),
   ]);
-  if (chapter?.book && !this.book) this.book = chapter.book;
+  this.book = chapter?.book ?? exercise.book ?? null;
+  if (chapter?.academicSession) this.academicSession = normalizeSession(chapter.academicSession);
   this.searchText = joinSearch(
     labels.class(cls?.number),
     labels.chapter(chapter?.number),

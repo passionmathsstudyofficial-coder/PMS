@@ -1,6 +1,6 @@
 import { studyPlacement } from './StudyContent.js';
 import mongoose from 'mongoose';
-import { slugify } from '../utils/slug.js';
+import { normalizeRefId, normalizeSession, slugify } from '../utils/slug.js';
 import { contentPlugin } from './plugins/content.js';
 import { AttachmentSchema, DIFFICULTIES, FormulaSchema, ObjectId, languageMode, l10n, richL10n, seo, textL10n } from './schemas/common.js';
 import { SolutionBlockSchema } from './SolutionBlock.js';
@@ -9,13 +9,13 @@ import { blocksText, joinSearch, l10nText, labels } from '../services/searchText
 const importantQuestionSchema = new mongoose.Schema(
   {
     ...studyPlacement,
-    class: { type: ObjectId, ref: 'Class', required() { return !this.studyClass; }, index: true },
-    subject: { type: ObjectId, ref: 'Subject', required() { return !this.studyClass; }, index: true },
-    chapter: { type: ObjectId, ref: 'Chapter', index: true },
-    topic: { type: ObjectId, ref: 'Topic', index: true },
-    book: { type: ObjectId, ref: 'Book', index: true },
-    questionCategory: { type: ObjectId, ref: 'QuestionCategory', index: true },
-    questionSet: { type: ObjectId, ref: 'QuestionSet', index: true },
+    class: { type: ObjectId, ref: 'Class', default: null, required() { return !this.studyClass; }, index: true },
+    subject: { type: ObjectId, ref: 'Subject', default: null, required() { return !this.studyClass; }, index: true },
+    chapter: { type: ObjectId, ref: 'Chapter', default: null, index: true },
+    topic: { type: ObjectId, ref: 'Topic', default: null, index: true },
+    book: { type: ObjectId, ref: 'Book', default: null, index: true },
+    questionCategory: { type: ObjectId, ref: 'QuestionCategory', default: null, index: true },
+    questionSet: { type: ObjectId, ref: 'QuestionSet', default: null, index: true },
     mcqOptions: [{ text: richL10n(), correct: { type: Boolean, default: false } }],
     explanation: richL10n(),
     negativeMarks: { type: Number, min: 0, max: 100 },
@@ -79,7 +79,10 @@ const importantQuestionSchema = new mongoose.Schema(
 );
 
 importantQuestionSchema.plugin(contentPlugin);
-importantQuestionSchema.index({ class: 1, subject: 1, slug: 1 }, { unique: true });
+importantQuestionSchema.index(
+  { studyClass: 1, questionCategory: 1, questionSet: 1, studyChapter: 1, studyTopic: 1, class: 1, subject: 1, book: 1, chapter: 1, topic: 1, category: 1, academicSession: 1, slug: 1 },
+  { unique: true, name: 'iq_scoped_slug_unique' }
+);
 importantQuestionSchema.index({ searchText: 'text' }, { default_language: 'none' });
 
 function hasOptionContent(value) {
@@ -88,6 +91,10 @@ function hasOptionContent(value) {
 }
 
 importantQuestionSchema.pre('validate', async function buildImportantQuestion() {
+  for (const field of ['class', 'subject', 'chapter', 'topic', 'book', 'studyClass', 'studyChapter', 'studyTopic', 'questionCategory', 'questionSet']) {
+    this[field] = normalizeRefId(this[field]);
+  }
+  this.academicSession = normalizeSession(this.academicSession);
   if ((this.content?.en || this.content?.hi) && (!this.text?.en && !this.text?.hi)) {
     this.text = this.content;
   } else if ((this.text?.en || this.text?.hi) && (!this.content?.en && !this.content?.hi)) {

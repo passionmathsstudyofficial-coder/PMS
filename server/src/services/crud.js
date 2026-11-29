@@ -10,6 +10,7 @@ import { ApiError } from '../middleware/error.js';
 import { escapeRegex } from '../utils/slug.js';
 import { labelOf, logActivity } from './activity.js';
 import { protectParent, validateReferences, visibleParents, publicParentFilter } from './relationships.js';
+import { prepareScopedRecord } from './scopeValidation.js';
 
 const PROTECTED_FIELDS = ['_id', '__v', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy', 'searchText'];
 
@@ -173,9 +174,11 @@ export function crudRouter(Model, options = {}) {
     if (Model.schema.path('createdBy')) doc.createdBy = req.admin._id;
     if (Model.schema.path('updatedBy')) doc.updatedBy = req.admin._id;
     if (hasStatus && doc.status === 'published' && !doc.publishedAt) doc.publishedAt = new Date();
+    const explicitSlug = Boolean(req.body?.slug && String(req.body.slug).trim());
+    await prepareScopedRecord(doc, { explicitSlug });
     if (beforeWrite) await beforeWrite(doc, req, { isNew: true, body: req.body });
     await doc.validate();
-    await validateReferences(doc);
+    await validateReferences(doc, { explicitSlug });
     await doc.save();
     if (afterWrite) await afterWrite(doc, req, { isNew: true, body: req.body });
     cache.invalidate();
@@ -198,9 +201,11 @@ export function crudRouter(Model, options = {}) {
     if (['class', 'subject', 'chapter', 'exercise'].some(field => doc.isModified(field))) await protectParent(doc);
     if (Model.schema.path('updatedBy')) doc.updatedBy = req.admin._id;
     if (hasStatus && doc.status === 'published' && !doc.publishedAt) doc.publishedAt = new Date();
+    const explicitSlug = Boolean(req.body?.slug && String(req.body.slug).trim());
+    await prepareScopedRecord(doc, { explicitSlug });
     if (beforeWrite) await beforeWrite(doc, req, { isNew: false, body: req.body });
     await doc.validate();
-    await validateReferences(doc);
+    await validateReferences(doc, { explicitSlug });
     await doc.save();
     if (afterWrite) await afterWrite(doc, req, { isNew: false, body: req.body });
     cache.invalidate();

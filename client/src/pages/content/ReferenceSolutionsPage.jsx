@@ -536,20 +536,65 @@ export default function ReferenceSolutionsPage({ data, breadcrumbs, path, previe
     );
   }
 
-  // 3b. BOOK + CLASS + PART LEVEL: /reference-solutions/:bookSlug/class-:number/:partSlug
+  // 3b. BOOK + CLASS + PART/VOLUME LEVEL: /reference-solutions/:bookSlug/class-:number/:volOrPartSlug
   if (level === 'part' && part) {
-    const partTitle = t(part.title) || `${uiText("Part")} ${part.number}`;
+    const isVolumeHub = part.kind === 'volume';
+    const fallbackLabel = isVolumeHub ? uiText("Volume") : uiText("Part");
+    const partTitle = t(part.title) || `${fallbackLabel} ${part.number}`;
+    const nestedParts = isVolumeHub ? parts : [];
+    const renderChapterCard = (ch) => (
+      <div key={ch._id} className="rounded-2xl border bg-card p-5 shadow-xs transition hover:border-brand/40">
+        <div className="mb-3 flex flex-col justify-between gap-1 sm:flex-row sm:items-center">
+          <Link to={ch.url} className="group">
+            <span className="text-xs font-bold text-brand uppercase">{uiText("Chapter")}{' '}{ch.number}</span>
+            <h3 className="font-heading text-base font-bold text-foreground group-hover:text-brand">
+              {cleanChTitle(t(ch.title)) || cleanChTitle(ch.title?.en) || cleanChTitle(ch.title?.hi) || `Chapter ${ch.number}`}
+            </h3>
+          </Link>
+
+          <div className="flex gap-2">
+            {ch.pdfUrl && (
+              <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => openPdf(ch.pdfUrl, `${t(ch.title)} PDF`)}>
+                <Eye className="mr-1 size-3" /> PDF
+              </Button>
+            )}
+            <Button size="sm" variant="ghost" className="h-7 text-xs" asChild>
+              <Link to={ch.url}>{uiText("Chapter Page →")}</Link>
+            </Button>
+          </div>
+        </div>
+
+        {/* Clickable exercise pills */}
+        {ch.exercises?.length > 0 && (
+          <div className="border-t pt-3">
+            <p className="mb-2 text-[11px] font-bold text-muted-foreground uppercase">{uiText("Exercises:")}</p>
+            <div className="flex flex-wrap gap-2">
+              {ch.exercises.map((ex) => (
+                <Link
+                  key={ex.slug || ex.number}
+                  to={ex.url || `${ch.url}/${ex.slug}`}
+                  className="rounded-lg border bg-background px-3 py-1 text-xs font-bold transition hover:border-brand hover:bg-brand hover:text-white"
+                >
+                  {uiText("Exercise")}{' '}{ex.number}
+                </Link>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+
     return (
       <>
         <ContentHeader
           breadcrumbs={cleanBreadcrumbs}
           inheritLandingHero={false}
-          watermark={`P${part.number}`}
+          watermark={`${isVolumeHub ? 'V' : 'P'}${part.number}`}
           eyebrow={
             <div className="flex items-center gap-2">
               <Chip tone="brand">{uiText("Class")}{' '}{cls.number}</Chip>
               <Chip>{bookDisplayTitle}</Chip>
-              <Chip tone="brand">{uiText("Part")}{' '}{part.number}</Chip>
+              <Chip tone="brand">{fallbackLabel}{' '}{part.number}</Chip>
             </div>
           }
           title={{
@@ -574,53 +619,36 @@ export default function ReferenceSolutionsPage({ data, breadcrumbs, path, previe
                   {partTitle} {uiText("Chapters & Exercises")}
                 </h2>
 
-                {chapters.length === 0 ? (
-                  <EmptyState title={uiText("No chapters found in this part")} description={uiText("Chapters for this part will appear here.")} />
-                ) : (
+                {nestedParts.length > 0 && (
                   <div className="space-y-4">
-                    {chapters.map((ch) => (
-                      <div key={ch._id} className="rounded-2xl border bg-card p-5 shadow-xs transition hover:border-brand/40">
-                        <div className="mb-3 flex flex-col justify-between gap-1 sm:flex-row sm:items-center">
-                          <Link to={ch.url} className="group">
-                            <span className="text-xs font-bold text-brand uppercase">{uiText("Chapter")}{' '}{ch.number}</span>
-                            <h3 className="font-heading text-base font-bold text-foreground group-hover:text-brand">
-                              {cleanChTitle(t(ch.title)) || cleanChTitle(ch.title?.en) || cleanChTitle(ch.title?.hi) || `Chapter ${ch.number}`}
-                            </h3>
-                          </Link>
-
-                          <div className="flex gap-2">
-                            {ch.pdfUrl && (
-                              <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => openPdf(ch.pdfUrl, `${t(ch.title)} PDF`)}>
-                                <Eye className="mr-1 size-3" /> PDF
-                              </Button>
-                            )}
-                            <Button size="sm" variant="ghost" className="h-7 text-xs" asChild>
-                              <Link to={ch.url}>{uiText("Chapter Page →")}</Link>
-                            </Button>
+                    {nestedParts.map((nestedPart) => {
+                      const nestedTitle = t(nestedPart.title) || `${uiText("Part")} ${nestedPart.number}`;
+                      return (
+                        <div key={nestedPart._id} className="rounded-2xl border bg-card/60 p-4 space-y-3">
+                          <div className="flex items-center justify-between border-b pb-2.5">
+                            <Link to={nestedPart.url} className="font-heading text-base font-bold text-foreground hover:text-brand">
+                              {nestedTitle}
+                            </Link>
+                            <span className="text-xs font-bold text-muted-foreground">
+                              {(nestedPart.chapters || []).length} {uiText("Chapters")}
+                            </span>
                           </div>
+                          {(nestedPart.chapters || []).length > 0 ? (
+                            <div className="space-y-3">{nestedPart.chapters.map(renderChapterCard)}</div>
+                          ) : (
+                            <p className="text-xs text-muted-foreground py-2">{uiText("No chapters in this part yet.")}</p>
+                          )}
                         </div>
-
-                        {/* Clickable exercise pills */}
-                        {ch.exercises?.length > 0 && (
-                          <div className="border-t pt-3">
-                            <p className="mb-2 text-[11px] font-bold text-muted-foreground uppercase">{uiText("Exercises:")}</p>
-                            <div className="flex flex-wrap gap-2">
-                              {ch.exercises.map((ex) => (
-                                <Link
-                                  key={ex.slug || ex.number}
-                                  to={ex.url || `${ch.url}/${ex.slug}`}
-                                  className="rounded-lg border bg-background px-3 py-1 text-xs font-bold transition hover:border-brand hover:bg-brand hover:text-white"
-                                >
-                                  {uiText("Exercise")}{' '}{ex.number}
-                                </Link>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
+
+                {nestedParts.length === 0 && chapters.length === 0 ? (
+                  <EmptyState title={isVolumeHub ? uiText("No parts or chapters found in this volume") : uiText("No chapters found in this part")} description={uiText("Chapters for this section will appear here.")} />
+                ) : chapters.length > 0 ? (
+                  <div className="space-y-4">{chapters.map(renderChapterCard)}</div>
+                ) : null}
               </div>
             </div>
 

@@ -112,9 +112,11 @@ export function ExerciseEditor({ id }) {
 
   const book = form?.book || chapter?.book || editor.doc?.book;
   const bookSlug = book?.slug;
+  const prefixSegs = [chapter?.volume?.slug, chapter?.part?.slug].filter((seg, i, a) => Boolean(seg) && a.indexOf(seg) === i);
+  const prefixPath = prefixSegs.length ? `/${prefixSegs.join('/')}` : '';
   const path = bookSlug && chapter?.class?.slug && chapter?.slug && form?.slug
-    ? `/reference-solutions/${bookSlug}/${chapter.class.slug}/${chapter.slug}/${form.slug}`
-    : (chapter?.class?.slug && chapter?.subject?.slug && form?.slug ? `/${chapter.class.slug}/${chapter.subject.slug}/${chapter.slug}/${form.slug}` : null);
+    ? `/reference-solutions/${bookSlug}/${chapter.class.slug}${prefixPath}/${chapter.slug}/${form.slug}`
+    : (chapter?.class?.slug && chapter?.subject?.slug && chapter?.slug && form?.slug ? `/${chapter.class.slug}/${chapter.subject.slug}${prefixPath}/${chapter.slug}/${form.slug}` : null);
 
   return (
     <EditorGate editor={editor}>

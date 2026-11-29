@@ -33,7 +33,7 @@ const bookSchema = new Schema(
       index: true,
     },
     description: textL10n(),
-    slug: { type: String, trim: true, lowercase: true, maxlength: 120, index: true },
+    slug: { type: String, trim: true, lowercase: true, maxlength: 120 },
     hasSolutions: { type: Boolean, default: false },
     pdfFile: { type: ObjectId, ref: 'Media' },
     pdfUrl: { type: String, default: '', trim: true, maxlength: 2000 },
@@ -58,6 +58,10 @@ const bookSchema = new Schema(
 );
 
 bookSchema.plugin(contentPlugin);
+bookSchema.index(
+  { slug: 1 },
+  { unique: true, name: 'book_slug_unique', partialFilterExpression: { slug: { $gt: '' } } }
+);
 bookSchema.index({ class: 1, subject: 1, category: 1 });
 bookSchema.index({ featured: 1, status: 1 });
 bookSchema.index({ searchText: 'text' }, { default_language: 'none' });

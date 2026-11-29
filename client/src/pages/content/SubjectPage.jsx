@@ -68,6 +68,26 @@ export default function SubjectPage({ data, breadcrumbs }) {
   const className = t(cls.name) || `${term('class')} ${cls.number} ${t(subject.name)}`;
 
   const hasVolumes = chapters.some((c) => c.volume);
+  const hasParts = chapters.some((c) => c.part);
+
+  const groupByPart = (list) => {
+    const partMap = new Map();
+    const standalone = [];
+    for (const ch of list) {
+      if (ch.part && (ch.part._id || ch.part.number)) {
+        const key = String(ch.part._id || ch.part.number);
+        if (!partMap.has(key)) partMap.set(key, { part: ch.part, chapters: [] });
+        partMap.get(key).chapters.push(ch);
+      } else {
+        standalone.push(ch);
+      }
+    }
+    const parts = Array.from(partMap.values()).sort(
+      (a, b) => (Number(a.part.number) || 0) - (Number(b.part.number) || 0)
+    );
+    return { parts, standalone };
+  };
+
   const volumeGroups = useMemo(() => {
     if (!hasVolumes) return null;
     const volMap = new Map();
@@ -83,11 +103,16 @@ export default function SubjectPage({ data, breadcrumbs }) {
         unassigned.push(ch);
       }
     }
-    const sortedGroups = Array.from(volMap.values()).sort(
-      (a, b) => (Number(a.volume.number) || 0) - (Number(b.volume.number) || 0)
-    );
-    return { groups: sortedGroups, unassigned };
+    const sortedGroups = Array.from(volMap.values())
+      .sort((a, b) => (Number(a.volume.number) || 0) - (Number(b.volume.number) || 0))
+      .map((g) => ({ ...g, ...groupByPart(g.chapters) }));
+    return { groups: sortedGroups, unassigned: groupByPart(unassigned) };
   }, [chapters, hasVolumes]);
+
+  const partGroups = useMemo(() => {
+    if (hasVolumes || !hasParts) return null;
+    return groupByPart(chapters);
+  }, [chapters, hasVolumes, hasParts]);
 
   const quickLinks = [
     { icon: BookOpen, label: term('ncertSolutions'), href: '#chapters', meta: `${chapters.length} ${term('chapter')}` },
@@ -163,25 +188,95 @@ export default function SubjectPage({ data, breadcrumbs }) {
                           </div>
                         </div>
                       </div>
-                      <ol className="space-y-3">
-                        {group.chapters.map((chapter) => (
-                          <ChapterRow key={chapter._id} chapter={chapter} />
-                        ))}
-                      </ol>
+                      {group.parts.length > 0 ? (
+                        <div className="space-y-5">
+                          {group.parts.map((partGroup) => (
+                            <div key={partGroup.part._id || partGroup.part.number} id={partGroup.part.slug || `part-${partGroup.part.number}`} className="space-y-2.5">
+                              <div className="flex items-center justify-between px-1">
+                                <h4 className="text-sm font-bold text-brand">
+                                  {t(partGroup.part.title) || `${uiText('Part')} ${partGroup.part.number}`}
+                                </h4>
+                                <span className="text-xs text-muted-foreground">
+                                  {partGroup.chapters.length} {term('chapter')}
+                                </span>
+                              </div>
+                              <ol className="space-y-3">
+                                {partGroup.chapters.map((chapter) => (
+                                  <ChapterRow key={chapter._id} chapter={chapter} />
+                                ))}
+                              </ol>
+                            </div>
+                          ))}
+                          {group.standalone.length > 0 && (
+                            <ol className="space-y-3 pt-1">
+                              {group.standalone.map((chapter) => (
+                                <ChapterRow key={chapter._id} chapter={chapter} />
+                              ))}
+                            </ol>
+                          )}
+                        </div>
+                      ) : (
+                        <ol className="space-y-3">
+                          {group.chapters.map((chapter) => (
+                            <ChapterRow key={chapter._id} chapter={chapter} />
+                          ))}
+                        </ol>
+                      )}
                     </div>
                   );
                 })}
-                {volumeGroups.unassigned.length > 0 && (
-                  <div className="rounded-2xl border bg-card/50 p-4 sm:p-6 shadow-xs">
-                    <h3 className="text-base font-bold text-foreground mb-3 pb-2 border-b">
+                {(volumeGroups.unassigned.parts.length > 0 || volumeGroups.unassigned.standalone.length > 0) && (
+                  <div className="rounded-2xl border bg-card/50 p-4 sm:p-6 shadow-xs space-y-4">
+                    <h3 className="text-base font-bold text-foreground pb-2 border-b">
                       {uiText('Other Chapters')}
                     </h3>
+                    {volumeGroups.unassigned.parts.map((partGroup) => (
+                      <div key={partGroup.part._id || partGroup.part.number} id={partGroup.part.slug || `part-${partGroup.part.number}`} className="space-y-2.5">
+                        <h4 className="text-sm font-bold text-brand px-1">
+                          {t(partGroup.part.title) || `${uiText('Part')} ${partGroup.part.number}`}
+                        </h4>
+                        <ol className="space-y-3">
+                          {partGroup.chapters.map((chapter) => (
+                            <ChapterRow key={chapter._id} chapter={chapter} />
+                          ))}
+                        </ol>
+                      </div>
+                    ))}
+                    {volumeGroups.unassigned.standalone.length > 0 && (
+                      <ol className="space-y-3">
+                        {volumeGroups.unassigned.standalone.map((chapter) => (
+                          <ChapterRow key={chapter._id} chapter={chapter} />
+                        ))}
+                      </ol>
+                    )}
+                  </div>
+                )}
+              </div>
+            ) : partGroups ? (
+              <div className="space-y-6">
+                {partGroups.parts.map((partGroup) => (
+                  <div key={partGroup.part._id || partGroup.part.number} id={partGroup.part.slug || `part-${partGroup.part.number}`} className="rounded-2xl border bg-card/50 p-4 sm:p-6 shadow-xs">
+                    <div className="flex items-center justify-between pb-3 mb-4 border-b">
+                      <h3 className="text-lg font-bold text-foreground">
+                        {t(partGroup.part.title) || `${uiText('Part')} ${partGroup.part.number}`}
+                      </h3>
+                      <span className="text-xs text-muted-foreground">
+                        {partGroup.chapters.length} {term('chapter')}
+                      </span>
+                    </div>
                     <ol className="space-y-3">
-                      {volumeGroups.unassigned.map((chapter) => (
+                      {partGroup.chapters.map((chapter) => (
                         <ChapterRow key={chapter._id} chapter={chapter} />
                       ))}
                     </ol>
                   </div>
+                ))}
+                {partGroups.standalone.length > 0 && (
+                  <ol className="space-y-3">
+                    {partGroups.standalone.map((chapter) => (
+                      <ChapterRow key={chapter._id} chapter={chapter} />
+                    ))}
+                  </ol>
                 )}
               </div>
             ) : (

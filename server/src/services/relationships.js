@@ -1,29 +1,13 @@
 import { validateStudyPlacement } from './studyPlacement.js';
+import { validateEntityScope } from './scopeValidation.js';
 import mongoose from 'mongoose';
 import { ApiError } from '../middleware/error.js';
 import { cache } from '../lib/cache.js';
 const parents = { class: 'Class', subject: 'Subject', chapter: 'Chapter', exercise: 'Exercise', question: 'Question', topic: 'Topic', book: 'Book', studyClass: 'StudyClass', studyChapter: 'StudyChapter', studyTopic: 'StudyTopic', questionCategory: 'QuestionCategory', questionSet: 'QuestionSet' };
 const content = ['BookClass', 'Class', 'Subject', 'Chapter', 'Exercise', 'Question', 'Topic', 'Resource', 'Book', 'Note', 'ImportantQuestion', 'Video', 'StudyChapter', 'StudyTopic', 'QuestionSet'];
 
-async function chapterFor(doc) {
-  if (doc.get('chapter')) return mongoose.model('Chapter').findById(doc.get('chapter')).select('book').lean();
-  if (doc.get('exercise')) {
-    const exercise = await mongoose.model('Exercise').findById(doc.get('exercise')).select('chapter').lean();
-    return exercise?.chapter
-      ? mongoose.model('Chapter').findById(exercise.chapter).select('book').lean()
-      : null;
-  }
-  if (doc.get('topic')) {
-    const topic = await mongoose.model('Topic').findById(doc.get('topic')).select('chapter').lean();
-    return topic?.chapter
-      ? mongoose.model('Chapter').findById(topic.chapter).select('book').lean()
-      : null;
-  }
-  return null;
-}
-
-/** Reject new dangling references, including optional parents, instead of silently saving unusable records. */
-export async function validateReferences(doc) {
+/** Reject dangling references, cross-parent mismatches, and genuine same-scope duplicates. */
+export async function validateReferences(doc, options = {}) {
   for (const [path, schema] of Object.entries(doc.schema.paths)) {
     const ref = schema.options.ref || schema.caster?.options?.ref;
     if (!ref || !mongoose.models[ref] || ['createdBy', 'updatedBy'].includes(path) || (!doc.isNew && !doc.isModified(path))) continue;
@@ -34,50 +18,7 @@ export async function validateReferences(doc) {
     if (count !== new Set(ids).size) throw new ApiError(400, `Selected ${path} does not exist. Refresh and choose an existing record.`);
   }
   await validateStudyPlacement(doc);
-  if (doc.constructor.modelName !== 'BookClass' && doc.schema.path('book') && doc.book && doc.class &&
-      (doc.isNew || doc.isModified('book') || doc.isModified('class'))) {
-    const book = await mongoose.model('Book').findById(doc.book).select('class availableClasses').lean();
-    const cls = await mongoose.model('Class').findById(doc.class).select('number').lean();
-    const memberships = await mongoose.model('BookClass').exists({ book: doc.book });
-    const membership = memberships && await mongoose.model('BookClass').exists({ book: doc.book, class: doc.class });
-    if (memberships ? !membership : book?.availableClasses?.length
-      ? !book.availableClasses.includes(cls?.number)
-      : book?.class && String(book.class) !== String(doc.class)) {
-      throw new ApiError(400, 'Selected book is not configured for this class. Choose the correct book or update its supported classes.');
-    }
-  }
-  if (doc.constructor.modelName === 'Chapter' && doc.status === 'published' && doc.isVisible &&
-      (doc.isNew || ['class','subject','book','slug','academicSession','status','isVisible'].some(field => doc.isModified(field)))) {
-    const Book = mongoose.model('Book');
-    const book = doc.book ? await Book.findById(doc.book).select('category').lean() : null;
-    if (!doc.book || book?.category === 'ncert') {
-      const ncertBooks = await Book.find({category:'ncert'}).select('_id').lean();
-      const duplicate = await mongoose.model('Chapter').exists({
-        _id: {$ne:doc._id}, class:doc.class, subject:doc.subject, slug:doc.slug,
-        academicSession:doc.academicSession, status:'published', isVisible:true,
-        book:{$in:[null,...ncertBooks.map(item=>item._id)]},
-      });
-      if (duplicate) throw new ApiError(409, 'This NCERT chapter URL is already published for the class and academic session. Edit the existing chapter or choose a unique slug.');
-    }
-  }
-  // A supplied child cannot belong to another class/chapter/subject.
-  for (const [field, parent] of Object.entries(parents)) {
-    if (!doc.schema.path(field) || !doc.get(field) || !['topic', 'exercise', 'chapter'].includes(field)) continue;
-    const record = await mongoose.model(parent).findById(doc.get(field)).select('class subject chapter').lean();
-    for (const scope of ['class', 'subject', 'chapter']) {
-      if (scope === field || !record?.[scope] || !doc.get(scope)) continue;
-      if (String(record[scope]) !== String(doc.get(scope))) throw new ApiError(400, `Selected ${field} belongs to a different ${scope}.`);
-    }
-  }
-  if (doc.schema.path('book')) {
-    const chapter = await chapterFor(doc);
-    if (chapter?.book) {
-      if (doc.book && String(doc.book) !== String(chapter.book)) {
-        throw new ApiError(400, 'Selected book does not match the book that owns this chapter.');
-      }
-      if (!doc.book) doc.book = chapter.book;
-    }
-  }
+  await validateEntityScope(doc, options);
 }
 
 /** Parent deletion is deliberately blocked until children are moved/deleted by an editor. */

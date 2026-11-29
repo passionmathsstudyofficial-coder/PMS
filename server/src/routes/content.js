@@ -1,5 +1,7 @@
 import { StudyClass, StudyChapter, StudyTopic, QuestionCategory, QuestionSet } from '../models/StudyContent.js';
-import { publicParentFilter, visibleParents } from '../services/relationships.js';
+import { publicParentFilter, validateReferences, visibleParents } from '../services/relationships.js';
+import { prepareScopedRecord } from '../services/scopeValidation.js';
+import { normalizeSession } from '../utils/slug.js';
 import crypto from 'node:crypto';
 import { cache } from '../lib/cache.js';
 import express from 'express';
@@ -63,18 +65,20 @@ const andFilters = (...clauses) => {
 
 const sessionFilter = (query, defaultSession = '2026-27') => {
   if (!query?.academicSession) return {};
-  const s = String(query.academicSession);
+  const raw = String(query.academicSession).trim();
+  const s = normalizeSession(raw, defaultSession);
+  const variants = [...new Set([raw, s, s.replace(/-(\d{2})$/, (_, yy) => `–${yy}`)])];
   if (s === defaultSession || s === 'current') {
     return {
       $or: [
-        { academicSession: s },
+        { academicSession: { $in: variants } },
         { academicSession: null },
         { academicSession: '' },
         { academicSession: { $exists: false } },
       ],
     };
   }
-  return { academicSession: s };
+  return { academicSession: { $in: variants } };
 };
 const copySuffix = () => `copy-${crypto.randomBytes(2).toString('hex')}`;
 const copyTitle = (value) => ({
@@ -166,12 +170,9 @@ router.use('/book-parts', crudRouter(BookPart, {
       { path: 'volume', select: 'number title slug kind' },
     ],
   },
-  beforeWrite: async (doc) => {
-    if (!doc.title?.en && !doc.title?.hi) {
-      const isVolume = doc.kind === 'volume';
-      doc.title = isVolume
-        ? { en: `Volume ${doc.number}`, hi: `वॉल्यूम ${doc.number}` }
-        : { en: `Part ${doc.number}`, hi: `भाग ${doc.number}` };
+  afterWrite: async (doc, _req, { isNew }) => {
+    if (!isNew && doc.kind === 'part') {
+      await Chapter.updateMany({ part: doc._id }, { $set: { volume: doc.volume ?? null } });
     }
   },
   beforeDelete: async (doc) => {
@@ -285,47 +286,6 @@ router.use(
         seoImage,
       ],
     },
-    beforeWrite: async (doc) => {
-      if (!doc.book || doc.book === 'none' || doc.book === 'null' || doc.book === 'ncert') {
-        doc.book = null;
-      }
-      if (doc.volume === '' || doc.volume === 'none' || doc.volume === 'null') {
-        doc.volume = null;
-      }
-      if (doc.part === '' || doc.part === 'none' || doc.part === 'null') {
-        doc.part = null;
-      }
-      if (!doc.academicSession) {
-        doc.academicSession = '2026-27';
-      }
-      if (doc.volume) {
-        const volDoc = await BookPart.findById(doc.volume).select('book class').lean();
-        if (volDoc) {
-          if (!doc.book && volDoc.book) doc.book = volDoc.book;
-          if (!doc.class && volDoc.class) doc.class = volDoc.class;
-        }
-      }
-      if (doc.part) {
-        const partDoc = await BookPart.findById(doc.part).select('book class').lean();
-        if (partDoc) {
-          if (!doc.book && partDoc.book) doc.book = partDoc.book;
-          if (!doc.class && partDoc.class) doc.class = partDoc.class;
-        }
-      }
-      if (!doc.subject && doc.class) {
-        const cls = await ClassLevel.findById(doc.class).select('subjects').lean();
-        if (cls?.subjects?.length) doc.subject = cls.subjects[0];
-        else {
-          const defaultSub = await Subject.findOne().select('_id').lean();
-          if (defaultSub) doc.subject = defaultSub._id;
-        }
-      }
-      if (!doc.subject && doc.book) {
-        const b = await Book.findById(doc.book).select('subject class').lean();
-        if (b?.subject) doc.subject = b.subject;
-        if (!doc.class && b?.class) doc.class = b.class;
-      }
-    },
     beforeDelete: async (doc) => {
       await assertNoChildren(Exercise, { chapter: doc._id }, 'This अध्याय still has {count} प्रश्नावली. Delete them first (nothing else is removed automatically).');
     },
@@ -340,15 +300,30 @@ router.use(
         RelatedContent.deleteMany({ source: doc._id }),
       ]);
     },
-    prepareDuplicate: (plain) => ({ ...plain, slug: `${plain.slug}-${copySuffix()}`, title: copyTitle(plain.title) }),
+    prepareDuplicate: async (plain) => {
+      const maxExisting = await Chapter.findOne({
+        class: plain.class,
+        subject: plain.subject,
+        book: plain.book ?? null,
+        volume: plain.volume ?? null,
+        part: plain.part ?? null,
+        academicSession: normalizeSession(plain.academicSession),
+      }).sort({ number: -1 }).select('number').lean();
+      return {
+        ...plain,
+        number: (Number(maxExisting?.number ?? plain.number) || 0) + 1,
+        slug: `${plain.slug}-${copySuffix()}`,
+        title: copyTitle(plain.title),
+      };
+    },
     extend: (r) => {
       r.get('/:id/exercises', optionalAuth, async (req, res) => {
         if (!isObjectId(req.params.id)) throw new ApiError(400, 'Invalid chapter id');
         const admin = req.query.scope === 'admin' && req.admin && hasPermission(req.admin.role, 'content:read');
-        const filter = {
-          chapter: req.params.id,
-          ...(req.query.academicSession ? { academicSession: String(req.query.academicSession) } : {}),
-        };
+        const filter = andFilters(
+          { chapter: req.params.id },
+          sessionFilter(req.query),
+        );
         const items = await Exercise.find(admin ? filter : { ...Exercise.publicFilter(filter), ...await publicParentFilter(Exercise) })
           .sort({ sortOrder: 1, number: 1 })
           .populate([{ path: 'chapter', select: 'number title slug' }])
@@ -363,13 +338,18 @@ router.use(
         const payload = {
           ...req.body,
           chapter: chapter._id,
-          class: req.body.class || chapter.class,
-          subject: req.body.subject || chapter.subject,
-          academicSession: req.body.academicSession || chapter.academicSession,
+          book: chapter.book ?? null,
+          class: chapter.class,
+          subject: chapter.subject,
+          academicSession: chapter.academicSession || req.body.academicSession,
           createdBy: req.admin._id,
           updatedBy: req.admin._id,
         };
         const exercise = new Exercise(payload);
+        const explicitSlug = Boolean(req.body?.slug && String(req.body.slug).trim());
+        await prepareScopedRecord(exercise, { explicitSlug });
+        await exercise.validate();
+        await validateReferences(exercise, { explicitSlug });
         await exercise.save();
         cache.invalidate();
         await logActivity(req, { action: 'create', entityType: 'Exercise', entityId: exercise._id, entityLabel: labelOf(exercise) });
@@ -385,18 +365,22 @@ router.use(
         if (targetPartId && targetPartId !== 'none' && targetPartId !== 'null') {
           if (!isObjectId(targetPartId)) throw new ApiError(400, 'Invalid target part id');
           newPart = await BookPart.findById(targetPartId);
-          if (!newPart) throw new ApiError(404, 'Target Part/Volume not found');
+          if (!newPart || (newPart.kind && newPart.kind !== 'part')) throw new ApiError(404, 'Target Part not found');
           if (String(newPart.book || '') !== String(chapter.book || '') || String(newPart.class) !== String(chapter.class)) {
             throw new ApiError(400, 'Target Part belongs to a different book or class');
           }
+          if (newPart.volume) chapter.volume = newPart.volume;
         }
         chapter.part = newPart ? newPart._id : null;
+        await prepareScopedRecord(chapter, { explicitSlug: true });
+        await chapter.validate();
+        await validateReferences(chapter, { explicitSlug: true });
         await chapter.save();
         cache.invalidate();
         await logActivity(req, { action: 'update', entityType: 'Chapter', entityId: chapter._id, entityLabel: labelOf(chapter), meta: { movePart: chapter.part } });
         res.json({ ok: true, chapter: await Chapter.findById(chapter._id).populate([{ path: 'part', select: 'number title slug kind' }, { path: 'volume', select: 'number title slug kind' }]).lean() });
       });
-      r.post('/:id/move-volume', requirePermission('content:update'), async (req, res) => {
+      r.post('/:id/move-volume', requireAuth, requirePermission('content:write'), async (req, res) => {
         if (!isObjectId(req.params.id)) throw new ApiError(400, 'Invalid chapter id');
         const chapter = await Chapter.findById(req.params.id);
         if (!chapter) throw new ApiError(404, 'Chapter not found');
@@ -405,12 +389,21 @@ router.use(
         if (targetVolumeId && targetVolumeId !== 'none' && targetVolumeId !== 'null') {
           if (!isObjectId(targetVolumeId)) throw new ApiError(400, 'Invalid target volume id');
           newVol = await BookPart.findById(targetVolumeId);
-          if (!newVol) throw new ApiError(404, 'Target Volume not found');
+          if (!newVol || newVol.kind !== 'volume') throw new ApiError(404, 'Target Volume not found');
           if (String(newVol.book || '') !== String(chapter.book || '') || String(newVol.class) !== String(chapter.class)) {
             throw new ApiError(400, 'Target Volume belongs to a different book or class');
           }
         }
         chapter.volume = newVol ? newVol._id : null;
+        if (chapter.part) {
+          const curPart = await BookPart.findById(chapter.part).select('volume').lean();
+          if (!curPart || (curPart.volume && String(curPart.volume) !== String(chapter.volume || ''))) {
+            chapter.part = null;
+          }
+        }
+        await prepareScopedRecord(chapter, { explicitSlug: true });
+        await chapter.validate();
+        await validateReferences(chapter, { explicitSlug: true });
         await chapter.save();
         cache.invalidate();
         await logActivity(req, { action: 'update', entityType: 'Chapter', entityId: chapter._id, entityLabel: labelOf(chapter), meta: { moveVolume: chapter.volume } });
@@ -549,7 +542,7 @@ router.use(
         { path: 'pdfFile', select: MEDIA_SELECT },
       ],
     },
-    prepareDuplicate: (plain) => ({ ...plain, title: copyTitle(plain.title) }),
+    prepareDuplicate: (plain) => ({ ...plain, slug: `${plain.slug}-${copySuffix()}`, title: copyTitle(plain.title) }),
     extend: (r) => {
       r.get('/:id/classes', optionalAuth, async (req, res) => {
         if (!isObjectId(req.params.id)) throw new ApiError(400, 'Invalid book id');
@@ -568,15 +561,30 @@ router.use(
         const book = await Book.findById(req.params.id);
         if (!book) throw new ApiError(404, 'Book not found');
         const { classNumber, classId } = req.body;
+        const resolvedClassId = classId || req.body.class;
         let num = Number(classNumber);
-        if (!num && classId && isObjectId(classId)) {
-          const cls = await ClassLevel.findById(classId).select('number').lean();
+        if (!Number.isFinite(num) && resolvedClassId && isObjectId(resolvedClassId)) {
+          const cls = await ClassLevel.findById(resolvedClassId).select('number').lean();
           if (cls) num = cls.number;
         }
-        const cls = await ClassLevel.findOne({number:num});
+        const cls = Number.isFinite(num) ? await ClassLevel.findOne({ number: num }) : null;
         if (!cls) throw new ApiError(400, 'Create the class in Class Management first.');
-        let entry = await BookClass.findOne({book:book._id,class:cls._id});
-        if (!entry) entry = await BookClass.create({book:book._id,class:cls._id,name:cls.name,slug:cls.slug,subjects:cls.subjects,status:'draft'});
+        const existing = await BookClass.findOne({ book: book._id, class: cls._id });
+        if (existing) {
+          throw new ApiError(409, `Class ${cls.number} is already assigned to "${book.title?.en || book.slug}".`);
+        }
+        const entry = new BookClass({
+          book: book._id,
+          class: cls._id,
+          name: cls.name,
+          slug: cls.slug,
+          subjects: cls.subjects,
+          status: req.body.status || 'draft',
+        });
+        await prepareScopedRecord(entry, { explicitSlug: Boolean(req.body?.slug) });
+        await entry.validate();
+        await validateReferences(entry, { explicitSlug: Boolean(req.body?.slug) });
+        await entry.save();
         await logActivity(req, { action:'update',entityType:'BookClass',entityId:entry._id,entityLabel:labelOf(entry) });
         cache.invalidate();
         res.status(201).json(entry);
@@ -585,14 +593,16 @@ router.use(
       r.get('/:id/chapters', optionalAuth, async (req, res) => {
         if (!isObjectId(req.params.id)) throw new ApiError(400, 'Invalid book id');
         const admin = req.query.scope === 'admin' && req.admin && hasPermission(req.admin.role, 'content:read');
-        const filter = {
-          book: req.params.id,
-          ...idFilter(req.query, ['class', 'subject']),
-          ...(req.query.academicSession ? { academicSession: String(req.query.academicSession) } : {}),
-        };
+        const filter = andFilters(
+          {
+            book: req.params.id,
+            ...idFilter(req.query, ['class', 'subject', 'volume', 'part']),
+          },
+          sessionFilter(req.query),
+        );
         const items = await Chapter.find(admin ? filter : { ...Chapter.publicFilter(filter), ...await publicParentFilter(Chapter) })
           .sort({ sortOrder: 1, number: 1 })
-          .populate([classPopulate, subjectPopulate])
+          .populate([classPopulate, subjectPopulate, { path: 'volume', select: 'number title slug' }, { path: 'part', select: 'number title slug' }])
           .lean();
         res.json({ items, total: items.length });
       });
@@ -620,6 +630,10 @@ router.use(
           updatedBy: req.admin._id,
         };
         const chapter = new Chapter(payload);
+        const explicitSlug = Boolean(req.body?.slug && String(req.body.slug).trim());
+        await prepareScopedRecord(chapter, { explicitSlug });
+        await chapter.validate();
+        await validateReferences(chapter, { explicitSlug });
         await chapter.save();
         cache.invalidate();
         await logActivity(req, { action: 'create', entityType: 'Chapter', entityId: chapter._id, entityLabel: labelOf(chapter) });
@@ -690,15 +704,15 @@ router.use(
       await assertNoChildren(Question, { exercise: doc._id }, 'This प्रश्नावली still has {count} questions. Delete them first.');
     },
     afterDelete: async (doc) => RelatedContent.deleteMany({ source: doc._id }),
-    prepareDuplicate: (plain) => ({ ...plain, slug: `${plain.slug}-${copySuffix()}` }),
+    prepareDuplicate: (plain) => ({ ...plain, number: `${String(plain.number).slice(0, 12)}-${copySuffix()}`, slug: `${plain.slug}-${copySuffix()}` }),
     extend: (r) => {
       r.get('/:id/questions', optionalAuth, async (req, res) => {
         if (!isObjectId(req.params.id)) throw new ApiError(400, 'Invalid exercise id');
         const admin = req.query.scope === 'admin' && req.admin && hasPermission(req.admin.role, 'content:read');
-        const filter = {
-          exercise: req.params.id,
-          ...(req.query.academicSession ? { academicSession: String(req.query.academicSession) } : {}),
-        };
+        const filter = andFilters(
+          { exercise: req.params.id },
+          sessionFilter(req.query),
+        );
         const items = await Question.find(admin ? filter : { ...Question.publicFilter(filter), ...await publicParentFilter(Question) })
           .sort({ sortOrder: 1, createdAt: 1 })
           .populate([{ path: 'attachments.media', select: MEDIA_SELECT }])
@@ -730,14 +744,19 @@ router.use(
         const payload = {
           ...req.body,
           exercise: ex._id,
-          chapter: req.body.chapter || ex.chapter,
-          class: req.body.class || ex.class,
-          subject: req.body.subject || ex.subject,
-          academicSession: req.body.academicSession || ex.academicSession,
+          chapter: ex.chapter,
+          book: ex.book ?? null,
+          class: ex.class,
+          subject: ex.subject,
+          academicSession: ex.academicSession || req.body.academicSession,
           createdBy: req.admin._id,
           updatedBy: req.admin._id,
         };
         const question = new Question(payload);
+        const explicitSlug = Boolean(req.body?.slug && String(req.body.slug).trim());
+        await prepareScopedRecord(question, { explicitSlug });
+        await question.validate();
+        await validateReferences(question, { explicitSlug });
         await question.save();
         if (req.body.solution) {
           await Solution.create({
@@ -852,7 +871,11 @@ router.use(
     afterDelete: async (doc) => {
       await Promise.all([Solution.deleteOne({ question: doc._id }), RelatedContent.deleteMany({ source: doc._id })]);
     },
-    prepareDuplicate: (plain) => ({ ...plain, slug: `${plain.slug}-${copySuffix()}` }),
+    prepareDuplicate: (plain) => ({
+      ...plain,
+      number: `${String(plain.number).slice(0, 32)}-${copySuffix()}`,
+      slug: `${plain.slug}-${copySuffix()}`,
+    }),
     extend: (r) => {
       r.get('/:id/solutions', optionalAuth, async (req, res) => {
         if (!isObjectId(req.params.id)) throw new ApiError(400, 'Invalid question id');

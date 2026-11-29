@@ -34,8 +34,13 @@ export function errorHandler(err, req, res, next) {
     message = `Invalid value for ${err.path}`;
   } else if (err?.code === 11000) {
     status = 409;
-    const fields = Object.keys(err.keyValue || err.keyPattern || {});
-    message = `Duplicate value: ${fields.join(', ') || 'unique field'} already exists`;
+    const keys = err.keyValue || err.keyPattern || {};
+    const fields = Object.keys(keys);
+    const friendly = ['book', 'class', 'volume', 'part', 'chapter', 'exercise', 'academicSession', 'number', 'slug']
+      .filter((f) => fields.includes(f));
+    message = friendly.length
+      ? `Duplicate value: ${friendly.join(', ')} already exists in this parent scope`
+      : `Duplicate value: ${fields.join(', ') || 'unique field'} already exists`;
     details = err.keyValue;
   } else if (err instanceof ZodError) {
     status = 400;

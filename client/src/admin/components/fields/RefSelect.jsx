@@ -16,7 +16,14 @@ export const refLabels = {
     const name = adminText(c.name) || '';
     return name.includes(String(c.number)) ? name : `${uiText('Class')} ${c.number}${name ? ` — ${name}` : ''}`;
   },
-  chapters: (c) => `${uiText('Chapter')} ${c.number} — ${adminText(c.title) || ''}${c.class?.number ? ` (${uiText('Class')} ${c.class.number})` : ''}`,
+  chapters: (c) => {
+    const scopeBits = [];
+    if (c.class?.number) scopeBits.push(`${uiText('Class')} ${c.class.number}`);
+    if (c.volume?.number) scopeBits.push(`${uiText('Vol')} ${c.volume.number}`);
+    if (c.part?.number) scopeBits.push(`${uiText('Part')} ${c.part.number}`);
+    return `${uiText('Chapter')} ${c.number} — ${adminText(c.title) || ''}${scopeBits.length ? ` (${scopeBits.join(' · ')})` : ''}`;
+  },
+  'book-parts': (bp) => `${bp.kind === 'volume' ? uiText('Volume') : uiText('Part')} ${bp.number}${adminText(bp.title) ? ` — ${adminText(bp.title)}` : ''}`,
   exercises: (e) => `${uiText('Exercise')} ${e.number}${e.chapter?.title ? ` — ${adminText(e.chapter.title)}` : ''}`,
   questions: (q) => `${uiText('Question')} ${q.number}${q.exercise?.number ? ` · ${uiText('Exercise')} ${q.exercise.number}` : ''}`,
   subjects: (s) => adminText(s.name) || s.slug,

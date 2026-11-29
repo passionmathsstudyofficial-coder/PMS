@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { RESERVED_SUBJECT_SEGMENTS, slugify } from '../utils/slug.js';
+import { RESERVED_CONTENT_SEGMENTS, slugify } from '../utils/slug.js';
 import { contentPlugin } from './plugins/content.js';
 import { AttachmentSchema, DIFFICULTIES, ObjectId, languageMode, l10n, richL10n, seo, textL10n } from './schemas/common.js';
 import { joinSearch, l10nText, labels } from '../services/searchText.js';
@@ -51,7 +51,7 @@ const topicSchema = new Schema(
     externalLinks: [ExternalLinkSchema],
     resources: [{ type: ObjectId, ref: 'Resource' }],
     books: [{ type: ObjectId, ref: 'Book' }],
-    book: { type: ObjectId, ref: 'Book', index: true },
+    book: { type: ObjectId, ref: 'Book', default: null, index: true },
     featured: { type: Boolean, default: false },
     languageMode,
     seo: seo(),
@@ -62,19 +62,22 @@ const topicSchema = new Schema(
 
 topicSchema.plugin(contentPlugin);
 topicSchema.index({ chapter: 1, slug: 1 }, { unique: true });
+topicSchema.index({ chapter: 1, number: 1 }, { unique: true, name: 'topic_chapter_number_unique' });
 topicSchema.index({ chapter: 1, sortOrder: 1, number: 1 });
 topicSchema.index({ class: 1, subject: 1, chapter: 1 });
 topicSchema.index({ searchText: 'text' }, { default_language: 'none' });
 
 topicSchema.pre('validate', async function buildTopic() {
   this.slug = slugify(this.slug || this.title?.en || this.title?.hi || `topic-${this.number}`, `topic-${this.number}`);
-  if (RESERVED_SUBJECT_SEGMENTS.has(this.slug)) this.invalidate('slug', 'This slug is reserved');
+  if (RESERVED_CONTENT_SEGMENTS.has(this.slug)) this.invalidate('slug', 'This slug is reserved');
 
-  const [cls, chapter] = await Promise.all([
-    this.class ? mongoose.model('Class').findById(this.class).select('number').lean() : null,
-    this.chapter ? mongoose.model('Chapter').findById(this.chapter).select('number title book').lean() : null,
-  ]);
-  if (!this.book && chapter?.book) this.book = chapter.book;
+  const chapter = this.chapter ? await mongoose.model('Chapter').findById(this.chapter).select('number title class subject book').lean() : null;
+  if (chapter) {
+    this.class = chapter.class;
+    this.subject = chapter.subject;
+    this.book = chapter.book ?? null;
+  }
+  const cls = this.class ? await mongoose.model('Class').findById(this.class).select('number').lean() : null;
 
   this.searchText = joinSearch(
     labels.class(cls?.number),

@@ -11,6 +11,7 @@ export const RESOURCES = {
   'question-categories': { endpoint: '/question-categories', singular: 'Question category', plural: 'Question categories', entityType: 'QuestionCategory' },
   'question-sets': { endpoint: '/question-sets', singular: 'Question set', plural: 'Question sets', entityType: 'QuestionSet' },
   'book-classes': { endpoint: '/book-classes', singular: 'Book class', plural: 'Book classes', entityType: 'BookClass' },
+  'book-parts': { endpoint: '/book-parts', singular: 'Volume / Part', plural: 'Volumes & Parts', entityType: 'BookPart' },
   classes: { endpoint: '/classes', get singular() { return uiText("Class"); }, get plural() { return uiText("Classes"); }, entityType: 'Class' },
   subjects: { endpoint: '/subjects', get singular() { return uiText("Subject"); }, get plural() { return uiText("Subjects"); }, entityType: 'Subject' },
   chapters: { endpoint: '/chapters', get singular() { return uiText("अध्याय (Chapter)"); }, get plural() { return uiText("Chapters"); }, entityType: 'Chapter' },
@@ -35,7 +36,7 @@ export const RESOURCES = {
 const REF_KEYS = new Set([
   'media', 'video', 'ogImage', 'image', 'featuredImage', 'introVideo', 'introVideoEn', 'introVideoHi', 'thumbnail', 'logo', 'footerLogo', 'favicon',
   'defaultOgImage', 'class', 'subject', 'chapter', 'exercise', 'question', 'linkedQuestion', 'template', 'target', 'source',
-  'topic', 'resource', 'book', 'studyClass', 'studyChapter', 'studyTopic', 'questionCategory', 'questionSet', 'pdfFile',
+  'topic', 'resource', 'book', 'volume', 'part', 'studyClass', 'studyChapter', 'studyTopic', 'questionCategory', 'questionSet', 'pdfFile',
 ]);
 const REF_ARRAY_KEYS = new Set(['subjects', 'relatedChapters', 'classes', 'chapters', 'questions', 'importantQuestions', 'notes', 'videos', 'gallery', 'topics', 'resources', 'books']);
 const READ_ONLY = new Set(['__v', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy', 'searchText']);

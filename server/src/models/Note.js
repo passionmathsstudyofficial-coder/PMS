@@ -1,6 +1,6 @@
 import { studyPlacement } from './StudyContent.js';
 import mongoose from 'mongoose';
-import { slugify } from '../utils/slug.js';
+import { normalizeRefId, normalizeSession, slugify } from '../utils/slug.js';
 import { contentPlugin } from './plugins/content.js';
 import { AttachmentSchema, FormulaSchema, ObjectId, languageMode, l10n, richL10n, seo, textL10n } from './schemas/common.js';
 import { joinSearch, l10nText, labels } from '../services/searchText.js';
@@ -8,11 +8,11 @@ import { joinSearch, l10nText, labels } from '../services/searchText.js';
 const noteSchema = new mongoose.Schema(
   {
     ...studyPlacement,
-    class: { type: ObjectId, ref: 'Class', required() { return !this.studyClass; }, index: true },
-    subject: { type: ObjectId, ref: 'Subject', required() { return !this.studyClass; }, index: true },
-    chapter: { type: ObjectId, ref: 'Chapter', index: true },
-    topic: { type: ObjectId, ref: 'Topic', index: true },
-    book: { type: ObjectId, ref: 'Book', index: true },
+    class: { type: ObjectId, ref: 'Class', default: null, required() { return !this.studyClass; }, index: true },
+    subject: { type: ObjectId, ref: 'Subject', default: null, required() { return !this.studyClass; }, index: true },
+    chapter: { type: ObjectId, ref: 'Chapter', default: null, index: true },
+    topic: { type: ObjectId, ref: 'Topic', default: null, index: true },
+    book: { type: ObjectId, ref: 'Book', default: null, index: true },
     category: {
       type: String,
       enum: ['ncert_notes', 'formula_sheet', 'rs_aggarwal_notes', 'rd_sharma_notes', 'kc_sinha_notes', 'ml_aggarwal_notes', 'vvi_short_notes', 'general'],
@@ -44,10 +44,17 @@ const noteSchema = new mongoose.Schema(
 );
 
 noteSchema.plugin(contentPlugin);
-noteSchema.index({ class: 1, subject: 1, academicSession: 1, slug: 1 }, { unique: true });
+noteSchema.index(
+  { studyClass: 1, studyChapter: 1, studyTopic: 1, class: 1, subject: 1, book: 1, chapter: 1, topic: 1, academicSession: 1, slug: 1 },
+  { unique: true, name: 'note_scoped_slug_unique' }
+);
 noteSchema.index({ searchText: 'text' }, { default_language: 'none' });
 
 noteSchema.pre('validate', async function buildNote() {
+  for (const field of ['class', 'subject', 'chapter', 'topic', 'book', 'studyClass', 'studyChapter', 'studyTopic']) {
+    this[field] = normalizeRefId(this[field]);
+  }
+  this.academicSession = normalizeSession(this.academicSession);
   const hasCustomSlug = Boolean(this.slug && this.slug !== 'note');
   const baseSlug = slugify(this.slug || this.title?.en || this.title?.hi, 'note');
   if (!hasCustomSlug || (!this.title?.en && !this.title?.hi && baseSlug === 'note')) {

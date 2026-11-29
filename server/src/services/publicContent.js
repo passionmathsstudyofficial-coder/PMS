@@ -1197,6 +1197,7 @@ async function resolveReferenceSolutionsPath(segments, { preview, page, limit, s
       .lean(),
     BookPart.find(sessionVis(BookPart, preview, { book: dbBookDoc._id, class: cls._id, $or: [{ kind: 'part' }, { kind: null }, { kind: { $exists: false } }] }, session))
       .sort({ sortOrder: 1, number: 1 })
+      .populate({ path: 'volume', select: 'number title slug kind' })
       .lean(),
     BookPart.find(sessionVis(BookPart, preview, { book: dbBookDoc._id, class: cls._id, kind: 'volume' }, session))
       .sort({ sortOrder: 1, number: 1 })
@@ -1217,13 +1218,13 @@ async function resolveReferenceSolutionsPath(segments, { preview, page, limit, s
     const parentCh = rawChapters.find((c) => String(c._id) === key) || {};
     exercisesByChapter.get(key).push({
       ...ex,
-      url: urls.referenceExercise(book, cls, parentCh, ex, parentCh.part || parentCh.volume),
+      url: urls.referenceExercise(book, cls, parentCh, ex),
     });
   }
 
   const chapters = rawChapters.map((ch) => ({
     ...ch,
-    url: urls.referenceChapter(book, cls, ch, ch.part || ch.volume),
+    url: urls.referenceChapter(book, cls, ch),
     exercises: exercisesByChapter.get(String(ch._id)) || [],
   }));
 
@@ -1296,38 +1297,110 @@ async function resolveReferenceSolutionsPath(segments, { preview, page, limit, s
     };
   }
 
-  // Check if segments[3] matches a Part/Volume
-  const allPartsAndVolumes = [...rawParts, ...rawVolumes];
-  const matchedPart = allPartsAndVolumes.find((p) => p.slug === segments[3]);
-  const isPartRoute = Boolean(matchedPart);
-  const partCrumb = matchedPart
-    ? {
-        label: {
-          en: matchedPart.title?.en || `Part ${matchedPart.number}`,
-          hi: matchedPart.title?.hi || `भाग ${matchedPart.number}`,
-        },
-        url: urls.referenceBookPart(book, cls, matchedPart),
-      }
-    : null;
+  // Check if segments[3] matches a Volume and/or Part (supports :volSlug, :partSlug, and :volSlug/:partSlug)
+  const matchedVolume = rawVolumes.find((v) => v.slug === segments[3]) || null;
+  let matchedPart = null;
+  let chapterIndex = 3;
+  const extraCrumbs = [];
 
-  // 3b. Part page: /reference-solutions/:bookSlug/class-:number/:partSlug
-  if (isPartRoute && segments.length === 4) {
-    const partChapters = chapters.filter((c) => String(c.part?._id || c.part) === String(matchedPart._id));
+  if (matchedVolume) {
+    const volCrumb = {
+      label: {
+        en: matchedVolume.title?.en || `Volume ${matchedVolume.number}`,
+        hi: matchedVolume.title?.hi || `वॉल्यूम ${matchedVolume.number}`,
+      },
+      url: urls.referenceBookPart(book, cls, matchedVolume),
+    };
+    extraCrumbs.push(volCrumb);
+    chapterIndex = 4;
+
+    if (segments[4]) {
+      const partInVol = rawParts.find(
+        (p) =>
+          p.slug === segments[4] &&
+          (!p.volume || String(p.volume?._id || p.volume) === String(matchedVolume._id))
+      );
+      if (partInVol) {
+        matchedPart = partInVol;
+        chapterIndex = 5;
+        extraCrumbs.push({
+          label: {
+            en: partInVol.title?.en || `Part ${partInVol.number}`,
+            hi: partInVol.title?.hi || `भाग ${partInVol.number}`,
+          },
+          url: urls.referenceBookPart(book, cls, partInVol),
+        });
+      }
+    }
+  } else {
+    const directPart = rawParts.find((p) => p.slug === segments[3]) || null;
+    if (directPart) {
+      matchedPart = directPart;
+      chapterIndex = 4;
+      extraCrumbs.push({
+        label: {
+          en: directPart.title?.en || `Part ${directPart.number}`,
+          hi: directPart.title?.hi || `भाग ${directPart.number}`,
+        },
+        url: urls.referenceBookPart(book, cls, directPart),
+      });
+    }
+  }
+
+  const chapterMatchesScope = (c) => {
+    if (matchedVolume && String(c.volume?._id || c.volume) !== String(matchedVolume._id)) return false;
+    if (matchedPart && String(c.part?._id || c.part) !== String(matchedPart._id)) return false;
+    return true;
+  };
+
+  // 3b. Volume hub: /reference-solutions/:bookSlug/class-:number/:volumeSlug
+  if (matchedVolume && !matchedPart && segments.length === 4) {
+    const volGroup = volumesWithChapters.find((v) => String(v._id) === String(matchedVolume._id));
     return {
       type: 'referenceSolutions',
       data: {
         level: 'part',
         book,
         class: cls,
-        part: matchedPart,
-        chapters: partChapters,
-        parts: partsWithChapters,
+        volume: matchedVolume,
+        part: matchedVolume,
+        chapters: volGroup?.standaloneChapters || [],
+        parts: volGroup?.parts || [],
+        volumes: volumesWithChapters,
         books: allBooks,
         classes: entriesFor(book),
         academicSessions: activeSessions,
         currentSession,
       },
-      breadcrumbs: [home, refCrumb, bookCrumb, classCrumb, partCrumb],
+      breadcrumbs: [home, refCrumb, bookCrumb, classCrumb, ...extraCrumbs],
+      seo: seoFor(matchedVolume, {
+        title: `${pick(book.title, 'en')} Class ${cls.number} ${pick(matchedVolume.title, 'en')} Solutions | Passion Maths Study`,
+        description: `Complete solutions for ${pick(book.title, 'en')} Class ${cls.number} ${pick(matchedVolume.title, 'en')} parts, chapters and exercises.`,
+        url: urls.referenceBookPart(book, cls, matchedVolume),
+      }),
+    };
+  }
+
+  // 3c. Part page: /reference-solutions/:bookSlug/class-:number/(:volSlug/)?:partSlug
+  if (matchedPart && segments.length === chapterIndex) {
+    const partChapters = chapters.filter(chapterMatchesScope);
+    return {
+      type: 'referenceSolutions',
+      data: {
+        level: 'part',
+        book,
+        class: cls,
+        volume: matchedVolume || matchedPart.volume || null,
+        part: matchedPart,
+        chapters: partChapters,
+        parts: partsWithChapters,
+        volumes: volumesWithChapters,
+        books: allBooks,
+        classes: entriesFor(book),
+        academicSessions: activeSessions,
+        currentSession,
+      },
+      breadcrumbs: [home, refCrumb, bookCrumb, classCrumb, ...extraCrumbs],
       seo: seoFor(matchedPart, {
         title: `${pick(book.title, 'en')} Class ${cls.number} ${pick(matchedPart.title, 'en')} Solutions | Passion Maths Study`,
         description: `Complete solutions for ${pick(book.title, 'en')} Class ${cls.number} ${pick(matchedPart.title, 'en')} chapters and exercises with step-by-step explanations.`,
@@ -1336,23 +1409,25 @@ async function resolveReferenceSolutionsPath(segments, { preview, page, limit, s
     };
   }
 
-  const baseCrumbs = [home, refCrumb, bookCrumb, classCrumb, ...(isPartRoute ? [partCrumb] : [])];
-  const chapterIndex = isPartRoute ? 4 : 3;
+  const baseCrumbs = [home, refCrumb, bookCrumb, classCrumb, ...extraCrumbs];
 
   // 4. Chapter page:
-  // Legacy: /reference-solutions/:bookSlug/class-:number/:chapterSlug
-  // In Part: /reference-solutions/:bookSlug/class-:number/:partSlug/:chapterSlug
+  // /reference-solutions/:bookSlug/class-:number/(:volSlug/)?(:partSlug/)?:chapterSlug
   const chapterSegment = segments[chapterIndex];
   if (!chapterSegment) throw new ApiError(404, 'Chapter not found');
   const numMatch = chapterSegment.match(/\d+/);
   const chNum = numMatch ? Number(numMatch[0]) : null;
-  const chapter = chapters.find((c) => {
-    if (isPartRoute && String(c.part?._id || c.part) !== String(matchedPart._id)) return false;
-    return c.slug === chapterSegment;
-  }) || chapters.find((c) => {
-    if (isPartRoute && String(c.part?._id || c.part) !== String(matchedPart._id)) return false;
-    return chNum !== null && c.number === chNum;
-  });
+  const scopedPool = chapters.filter(chapterMatchesScope);
+  const directPool =
+    matchedVolume && !matchedPart
+      ? scopedPool.filter((c) => !c.part)
+      : !matchedVolume && !matchedPart
+        ? scopedPool.filter((c) => !c.volume && !c.part)
+        : scopedPool;
+  const findChIn = (pool) =>
+    pool.find((c) => c.slug === chapterSegment) ||
+    pool.find((c) => chNum !== null && c.number === chNum);
+  const chapter = findChIn(directPool) || findChIn(scopedPool);
   if (!chapter) throw new ApiError(404, 'Chapter not found');
   if (override?.entityType === 'Chapter' && String(override.id) === String(chapter._id)) {
     const draft = Chapter.hydrate(chapter);
@@ -1367,7 +1442,7 @@ async function resolveReferenceSolutionsPath(segments, { preview, page, limit, s
   const chLabelHi = (chapter.title?.hi && compatibleText(chapter.title.hi, 'hi'))
     ? chapter.title.hi
     : `अध्याय ${chapter.number}`;
-  const chapterCrumb = { label: { en: chLabelEn, hi: chLabelHi }, url: urls.referenceChapter(book, cls, chapter, matchedPart || chapter.part) };
+  const chapterCrumb = { label: { en: chLabelEn, hi: chLabelHi }, url: urls.referenceChapter(book, cls, chapter) };
   const chapterExercises = chapter.exercises || [];
 
   const [resources, siblingChapters] = await Promise.all([
@@ -1378,9 +1453,13 @@ async function resolveReferenceSolutionsPath(segments, { preview, page, limit, s
         { path: 'thumbnail', select: MEDIA_SELECT },
       ])
       .lean(),
-    isPartRoute
-      ? chapters.filter((c) => String(c.part?._id || c.part) === String(matchedPart._id))
-      : chapters,
+    Promise.resolve(
+      chapters.filter(
+        (c) =>
+          String(c.volume?._id || c.volume || '') === String(chapter.volume?._id || chapter.volume || '') &&
+          String(c.part?._id || c.part || '') === String(chapter.part?._id || chapter.part || '')
+      )
+    ),
   ]);
 
   const chIndex = siblingChapters.findIndex((c) => String(c._id) === String(chapter._id));
@@ -1420,8 +1499,8 @@ async function resolveReferenceSolutionsPath(segments, { preview, page, limit, s
         importantQuestions,
         resources: resources.map(formatResource),
         siblingChapters,
-        prev: prevChapter ? { label: prevChapter.title, url: urls.referenceChapter(book, cls, prevChapter, matchedPart || chapter.part) } : null,
-        next: nextChapter ? { label: nextChapter.title, url: urls.referenceChapter(book, cls, nextChapter, matchedPart || chapter.part) } : null,
+        prev: prevChapter ? { label: prevChapter.title, url: urls.referenceChapter(book, cls, prevChapter) } : null,
+        next: nextChapter ? { label: nextChapter.title, url: urls.referenceChapter(book, cls, nextChapter) } : null,
         academicSessions: activeSessions,
         currentSession,
       },
@@ -1429,7 +1508,7 @@ async function resolveReferenceSolutionsPath(segments, { preview, page, limit, s
       seo: {
         title: `${pick(book.title, 'en')} Class ${cls.number} Chapter ${chapter.number} Solutions | ${pick(chapter.title, 'en')}`,
         description: `Download and view ${pick(book.title, 'en')} Class ${cls.number} Chapter ${chapter.number} (${pick(chapter.title, 'en')}) exercise solutions, PDF notes, and formula sheets.`,
-        canonical: urls.referenceChapter(book, cls, chapter, matchedPart || chapter.part),
+        canonical: urls.referenceChapter(book, cls, chapter),
       },
     };
   }
@@ -1474,14 +1553,14 @@ async function resolveReferenceSolutionsPath(segments, { preview, page, limit, s
     exercise = draft.toObject();
   }
 
-  const exerciseCrumb = { label: { hi: `अभ्यास ${exercise.number}`, en: `Exercise ${exercise.number}` }, url: urls.referenceExercise(book, cls, chapter, exercise, matchedPart || chapter.part) };
+  const exerciseCrumb = { label: { hi: `अभ्यास ${exercise.number}`, en: `Exercise ${exercise.number}` }, url: urls.referenceExercise(book, cls, chapter, exercise) };
 
   const questionIndex = exerciseIndex + 1;
   if (segments.length === questionIndex + 1) {
     const q = await Question.findOne(vis(Question, preview, { exercise: exercise._id, slug: segments[questionIndex] })).populate(questionPopulate);
     if (!q) throw new ApiError(404, 'Question not found');
     applyOverride(q, override, 'Question');
-    const base = urls.referenceExercise(book, cls, chapter, exercise, matchedPart || chapter.part);
+    const base = urls.referenceExercise(book, cls, chapter, exercise);
     const question = await shapeQuestion(q, { preview, override, base });
     const siblings = await Question.find(vis(Question, preview, { exercise: exercise._id }))
       .sort({ sortOrder: 1, createdAt: 1 }).select('number slug').lean();
@@ -1489,13 +1568,14 @@ async function resolveReferenceSolutionsPath(segments, { preview, page, limit, s
     const nav = item => item ? { label: term(terms, 'question', item.number), url: `${base}/${item.slug}` } : null;
     return {
       type: 'question',
-      data: { class: cls, book, part: matchedPart || chapter.part || null, chapter: { ...chapter, url: urls.referenceChapter(book, cls, chapter, matchedPart || chapter.part) },
+      data: { class: cls, book, part: matchedPart || chapter.part || null, chapter: { ...chapter, url: urls.referenceChapter(book, cls, chapter) },
         exercise: { ...exercise, url: base }, question, prev: nav(siblings[index - 1]), next: nav(siblings[index + 1]) },
       breadcrumbs: [...baseCrumbs, chapterCrumb, exerciseCrumb,
         { label: term(terms, 'question', q.number), url: question.url }],
       seo: seoFor(q, { title: `${pick(book.title, 'en')} Exercise ${exercise.number} Question ${q.number}`, description: describe(question.text), url: question.url }),
     };
   }
+  if (segments.length > questionIndex + 1) throw new ApiError(404, 'Page not found');
 
   // Fetch questions if this is a real DB exercise
   let shapedQuestions = [];
@@ -1515,7 +1595,7 @@ async function resolveReferenceSolutionsPath(segments, { preview, page, limit, s
     ]);
     totalQuestions = count;
     for (const q of questions) {
-      shapedQuestions.push(await shapeQuestion(q, { preview, base: urls.referenceExercise(book, cls, chapter, exercise, matchedPart || chapter.part) }));
+      shapedQuestions.push(await shapeQuestion(q, { preview, base: urls.referenceExercise(book, cls, chapter, exercise) }));
     }
   }
 
@@ -1539,8 +1619,8 @@ async function resolveReferenceSolutionsPath(segments, { preview, page, limit, s
       questions: shapedQuestions,
       pagination: { page, limit: pageSize, total: totalQuestions, pages: Math.ceil(totalQuestions / pageSize) || 1 },
       siblings: chapterExercises,
-      prev: prevEx ? { label: `Exercise ${prevEx.number}`, url: urls.referenceExercise(book, cls, chapter, prevEx, matchedPart || chapter.part) } : null,
-      next: nextEx ? { label: `Exercise ${nextEx.number}`, url: urls.referenceExercise(book, cls, chapter, nextEx, matchedPart || chapter.part) } : null,
+      prev: prevEx ? { label: `Exercise ${prevEx.number}`, url: urls.referenceExercise(book, cls, chapter, prevEx) } : null,
+      next: nextEx ? { label: `Exercise ${nextEx.number}`, url: urls.referenceExercise(book, cls, chapter, nextEx) } : null,
       resources: resources.map(formatResource),
       academicSessions: activeSessions,
       currentSession,
@@ -1549,7 +1629,7 @@ async function resolveReferenceSolutionsPath(segments, { preview, page, limit, s
     seo: {
       title: `${pick(book.title, 'en')} Class ${cls.number} Chapter ${chapter.number} Exercise ${exercise.number} Solutions`,
       description: `Step-by-step solutions for ${pick(book.title, 'en')} Class ${cls.number} Chapter ${chapter.number} Exercise ${exercise.number} with diagrams, formulas, and video explanations.`,
-      canonical: urls.referenceExercise(book, cls, chapter, exercise, matchedPart || chapter.part),
+      canonical: urls.referenceExercise(book, cls, chapter, exercise),
     },
   };
 }
@@ -1671,7 +1751,7 @@ export async function resolvePath(pathname, { preview = false, page = 1, limit =
     .split('/')
     .filter(Boolean)
     .map((s) => decodeURIComponent(s).toLowerCase());
-  if (segments.length > 6) throw new ApiError(404, 'Page not found');
+  if (segments.length > 10) throw new ApiError(404, 'Page not found');
   const terms = await getTerms();
   const override = preview ? await getPreview(previewToken) : null;
   if (preview && previewToken && !override) throw new ApiError(410, 'Preview expired. Reopen Preview from the editor.');
@@ -1875,11 +1955,12 @@ export async function resolvePath(pathname, { preview = false, page = 1, limit =
   if (special === 'notes') {
     const listUrl = urls.notes(cls, subject);
     const notesCrumb = { label: term(terms, 'notes'), url: listUrl };
+    const chPopulate = { path: 'chapter', select: 'number title slug volume part', populate: [{ path: 'volume', select: 'slug' }, { path: 'part', select: 'slug' }] };
     if (segments.length === 3) {
       const notes = await Note.find(vis(Note, preview, scope))
         .sort({ sortOrder: 1, createdAt: -1 })
         .select('title summary slug chapter tags status')
-        .populate({ path: 'chapter', select: 'number title slug' })
+        .populate(chPopulate)
         .lean();
       return {
         type: 'notesList',
@@ -1892,7 +1973,7 @@ export async function resolvePath(pathname, { preview = false, page = 1, limit =
       const note = await Note.findOne(vis(Note, preview, { ...scope, slug: segments[3] })).populate([
         { path: 'attachments.media', select: MEDIA_SELECT },
         { path: 'video', select: VIDEO_SELECT },
-        { path: 'chapter', select: 'number title slug' },
+        chPopulate,
         { path: 'seo.ogImage', select: MEDIA_SELECT },
       ]);
       if (!note) throw new ApiError(404, 'Note not found');
@@ -1919,7 +2000,7 @@ export async function resolvePath(pathname, { preview = false, page = 1, limit =
     const resources = await Resource.find(vis(Resource, preview, scope))
       .sort({ sortOrder: 1, createdAt: -1 })
       .populate([
-        { path: 'chapter', select: 'number title slug' },
+        { path: 'chapter', select: 'number title slug volume part', populate: [{ path: 'volume', select: 'slug' }, { path: 'part', select: 'slug' }] },
         { path: 'topic', select: 'number title slug' },
         { path: 'file', select: MEDIA_SELECT },
         { path: 'thumbnail', select: MEDIA_SELECT },
@@ -1954,7 +2035,7 @@ export async function resolvePath(pathname, { preview = false, page = 1, limit =
     const books = await Book.find(vis(Book, preview, { class: cls._id }))
       .sort({ sortOrder: 1, createdAt: -1 })
       .populate([
-        { path: 'chapter', select: 'number title slug' },
+        { path: 'chapter', select: 'number title slug volume part', populate: [{ path: 'volume', select: 'slug' }, { path: 'part', select: 'slug' }] },
         { path: 'coverImage', select: MEDIA_SELECT },
       ])
       .lean();
@@ -1982,6 +2063,7 @@ export async function resolvePath(pathname, { preview = false, page = 1, limit =
     const url = urls.importantQuestions(cls, subject);
     const pageSize = Math.min(Math.max(Number(limit) || 15, 1), 50);
     const filter = vis(ImportantQuestion, preview, scope);
+    const chPop = { path: 'chapter', select: 'number title slug volume part', populate: [{ path: 'volume', select: 'slug' }, { path: 'part', select: 'slug' }] };
     const [items, total] = await Promise.all([
       ImportantQuestion.find(filter)
         .sort({ sortOrder: 1, createdAt: -1 })
@@ -1991,7 +2073,7 @@ export async function resolvePath(pathname, { preview = false, page = 1, limit =
           { path: 'attachments.media', select: MEDIA_SELECT },
           ...blockPopulate(),
           ...studyMediaPopulate,
-          { path: 'chapter', select: 'number title slug' },
+          chPop,
         ])
         .lean(),
       ImportantQuestion.countDocuments(filter),
@@ -2001,7 +2083,7 @@ export async function resolvePath(pathname, { preview = false, page = 1, limit =
       if (index >= 0) {
         const draft = ImportantQuestion.hydrate(items[index]);
         applyOverride(draft, override, 'ImportantQuestion');
-        await draft.populate([...studyMediaPopulate, ...blockPopulate(), { path: 'chapter', select: 'number title slug' }]);
+        await draft.populate([...studyMediaPopulate, ...blockPopulate(), chPop]);
         items[index] = draft.toObject();
       }
     }
@@ -2024,23 +2106,51 @@ export async function resolvePath(pathname, { preview = false, page = 1, limit =
     };
   }
 
-  // Chapter → Topic / Exercise → Question
+  // Chapter → Topic / Exercise → Question (supports optional :volSlug, :partSlug, or :volSlug/:partSlug prefix)
   let offset = 0;
-  let matchedBookPart = null;
+  let matchedVolume = null;
+  let matchedPart = null;
   if (segments.length >= 3) {
-    const candidatePart = await BookPart.findOne(
-      vis(BookPart, preview, { class: cls._id, book: null, slug: segments[2] })
+    const candidateVol = await BookPart.findOne(
+      vis(BookPart, preview, { class: cls._id, book: null, kind: 'volume', slug: segments[2] })
     ).lean();
-    if (candidatePart) {
-      matchedBookPart = candidatePart;
+    if (candidateVol) {
+      matchedVolume = candidateVol;
       offset = 1;
+      if (segments.length >= 4) {
+        const candidateSubPart = await BookPart.findOne(
+          vis(BookPart, preview, {
+            class: cls._id,
+            book: null,
+            kind: { $ne: 'volume' },
+            slug: segments[3],
+            $or: [{ volume: candidateVol._id }, { volume: null }],
+          })
+        )
+          .sort({ volume: -1 })
+          .lean();
+        if (candidateSubPart) {
+          matchedPart = candidateSubPart;
+          offset = 2;
+        }
+      }
+    } else {
+      const candidateDirectPart = await BookPart.findOne(
+        vis(BookPart, preview, { class: cls._id, book: null, slug: segments[2] })
+      ).lean();
+      if (candidateDirectPart) {
+        if (candidateDirectPart.kind === 'volume') matchedVolume = candidateDirectPart;
+        else matchedPart = candidateDirectPart;
+        offset = 1;
+      }
     }
   }
 
-  if (matchedBookPart && segments.length === 3) {
+  const lastPrefix = matchedPart || matchedVolume;
+  if (lastPrefix && segments.length === 2 + offset) {
     return {
       type: 'redirect',
-      redirect: `${urls.subject(cls, subject)}#${matchedBookPart.slug}`,
+      redirect: `${urls.subject(cls, subject)}#${lastPrefix.slug}`,
     };
   }
 
@@ -2048,13 +2158,11 @@ export async function resolvePath(pathname, { preview = false, page = 1, limit =
   const chapterSlug = segments[chapterIndex];
   if (!chapterSlug) throw new ApiError(404, 'Page not found');
 
-  const partFilter = matchedBookPart
-    ? (matchedBookPart.kind === 'volume' ? { volume: matchedBookPart._id } : { part: matchedBookPart._id })
-    : {};
+  const partFilter = {};
+  if (matchedVolume) partFilter.volume = matchedVolume._id;
+  if (matchedPart) partFilter.part = matchedPart._id;
 
-  const chapterFilter = previewTarget(override, 'Chapter', { ...chapterScope, ...partFilter, slug: chapterSlug });
-  if (['Exercise', 'Question', 'Topic'].includes(override?.entityType)) chapterFilter._id = override.data?.chapter;
-  const chapter = await Chapter.findOne(vis(Chapter, preview, chapterFilter)).populate([
+  const chPopulate = [
     { path: 'image', select: MEDIA_SELECT },
     { path: 'featuredImage', select: MEDIA_SELECT },
     { path: 'introVideo', select: VIDEO_SELECT },
@@ -2062,7 +2170,20 @@ export async function resolvePath(pathname, { preview = false, page = 1, limit =
     { path: 'volume', select: 'number title slug kind' },
     { path: 'part', select: 'number title slug kind' },
     { path: 'seo.ogImage', select: MEDIA_SELECT },
-  ]);
+  ];
+
+  const baseChapterQuery = previewTarget(override, 'Chapter', { ...chapterScope, ...partFilter, slug: chapterSlug });
+  if (['Exercise', 'Question', 'Topic'].includes(override?.entityType)) baseChapterQuery._id = override.data?.chapter;
+
+  let chapter = null;
+  if (matchedVolume && !matchedPart && !baseChapterQuery._id) {
+    chapter = await Chapter.findOne(vis(Chapter, preview, { ...baseChapterQuery, part: null })).populate(chPopulate);
+  } else if (!matchedVolume && !matchedPart && !baseChapterQuery._id) {
+    chapter = await Chapter.findOne(vis(Chapter, preview, { ...baseChapterQuery, volume: null, part: null })).populate(chPopulate);
+  }
+  if (!chapter) {
+    chapter = await Chapter.findOne(vis(Chapter, preview, baseChapterQuery)).populate(chPopulate);
+  }
   if (!chapter) throw new ApiError(404, 'अध्याय not found');
   if (segments.length === 3 + offset && applyOverride(chapter, override, 'Chapter')) {
     await chapter.populate([
@@ -2078,16 +2199,18 @@ export async function resolvePath(pathname, { preview = false, page = 1, limit =
   const chapterUrl = urls.chapter(cls, subject, ch);
   const chapterLabel = term(terms, 'chapter', ch.number);
   const chapterCrumb = { label: chapterLabel, url: chapterUrl };
-  const partCrumb = matchedBookPart
-    ? {
-        label: {
-          en: matchedBookPart.title?.en || `${matchedBookPart.kind === 'volume' ? 'Volume' : 'Part'} ${matchedBookPart.number}`,
-          hi: matchedBookPart.title?.hi || `${matchedBookPart.kind === 'volume' ? 'वॉल्यूम' : 'भाग'} ${matchedBookPart.number}`,
-        },
-        url: `${urls.subject(cls, subject)}#${matchedBookPart.slug}`,
-      }
-    : null;
-  const effectiveCrumbsBase = partCrumb ? [...crumbsBase, partCrumb] : crumbsBase;
+  const makePartCrumb = (bp) => ({
+    label: {
+      en: bp.title?.en || `${bp.kind === 'volume' ? 'Volume' : 'Part'} ${bp.number}`,
+      hi: bp.title?.hi || `${bp.kind === 'volume' ? 'वॉल्यूम' : 'भाग'} ${bp.number}`,
+    },
+    url: `${urls.subject(cls, subject)}#${bp.slug}`,
+  });
+  const effectiveCrumbsBase = [
+    ...crumbsBase,
+    ...(matchedVolume ? [makePartCrumb(matchedVolume)] : []),
+    ...(matchedPart ? [makePartCrumb(matchedPart)] : []),
+  ];
 
   if (segments.length === 3 + offset) {
     const [topics, exercises, resources, books, notes, importantQuestions] = await Promise.all([
@@ -2118,7 +2241,19 @@ export async function resolvePath(pathname, { preview = false, page = 1, limit =
     ]);
 
     const qCounts = await countsForExercises(exercises.map((e) => e._id), preview, effectiveSession);
-    const siblings = await Chapter.find(vis(Chapter, preview, chapterScope)).sort({ sortOrder: 1, number: 1 }).select('number title slug').lean();
+    const siblingFilter = {
+      ...chapterScope,
+      volume: ch.volume?._id || ch.volume || null,
+      part: ch.part?._id || ch.part || null,
+    };
+    const siblings = await Chapter.find(vis(Chapter, preview, siblingFilter))
+      .sort({ sortOrder: 1, number: 1 })
+      .select('number title slug volume part')
+      .populate([
+        { path: 'volume', select: 'number title slug kind' },
+        { path: 'part', select: 'number title slug kind' },
+      ])
+      .lean();
     const index = siblings.findIndex((s) => String(s._id) === String(ch._id));
     const nav = (s) => s && { label: term(terms, 'chapter', s.number), title: s.title, url: urls.chapter(cls, subject, s) };
 

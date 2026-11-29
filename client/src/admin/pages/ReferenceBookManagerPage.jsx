@@ -32,6 +32,7 @@ import { uiText } from '@/lib/uiLanguage.js';
 import { useUiLanguage } from '@/lib/useUiTranslation.jsx';
 import { cn } from '@/lib/utils';
 import { adminUrl } from '@/lib/config';
+import { slugifyText, suggestScopedSlug } from '@/lib/slugs.js';
 
 const CANONICAL_BOOKS = ['rs-aggarwal', 'rd-sharma', 'ml-aggarwal', 'kc-sinha-maths'];
 
@@ -143,6 +144,7 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
 
   const [chapterModal, setChapterModal] = useState(false);
   const [editingChapterId, setEditingChapterId] = useState(null);
+  const [chapterSlugManual, setChapterSlugManual] = useState(false);
   const [chapterForm, setChapterForm] = useState({
     number: 1,
     title: { en: '', hi: '' },
@@ -596,20 +598,38 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
     }
   };
 
-  const getNextChapterNumber = (volId, partId) => {
-    const scoped = chapters.filter((c) => {
+  const getChaptersInScope = (volId, partId) =>
+    chapters.filter((c) => {
       const matchesVol = volId ? String(c.volume?._id || c.volume) === String(volId) : !c.volume;
       const matchesPart = partId ? String(c.part?._id || c.part) === String(partId) : !c.part;
       return matchesVol && matchesPart;
     });
+
+  const getNextChapterNumber = (volId, partId) => {
+    const scoped = getChaptersInScope(volId, partId);
     const maxNum = scoped.length > 0 ? Math.max(0, ...scoped.map((c) => Number(c.number) || 0)) : 0;
     return maxNum + 1;
+  };
+
+  const formatChapterScopeOption = (ch) => {
+    const scopeParts = [];
+    if (ch.volume) {
+      const vObj = typeof ch.volume === 'object' ? ch.volume : volumes.find((v) => String(v._id) === String(ch.volume));
+      if (vObj?.number != null) scopeParts.push(`Vol ${vObj.number}`);
+    }
+    if (ch.part) {
+      const pObj = typeof ch.part === 'object' ? ch.part : parts.find((p) => String(p._id) === String(ch.part));
+      if (pObj?.number != null) scopeParts.push(`Part ${pObj.number}`);
+    }
+    const prefix = scopeParts.length ? `[${scopeParts.join(' · ')}] ` : '';
+    return `${prefix}${uiText('Ch ')}${ch.number}: ${ch.title?.en || ch.title?.hi || ''}`;
   };
 
   // CHAPTER CRUD
   const handleOpenChapterModal = (ch = null, defaultPartId = null, defaultVolumeId = null) => {
     if (ch) {
       setEditingChapterId(ch._id);
+      setChapterSlugManual(true);
       setChapterForm({
         number: ch.number,
         title: ch.title || { en: '', hi: '' },
@@ -623,6 +643,7 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
       const activeVolumeId = defaultVolumeId !== null ? defaultVolumeId : (selectedVolumeFilter !== 'all' && selectedVolumeFilter !== 'none' ? selectedVolumeFilter : (volumes[0]?._id || ''));
       const activePartId = defaultPartId !== null ? defaultPartId : (selectedPartFilter !== 'all' && selectedPartFilter !== 'none' ? selectedPartFilter : '');
       setEditingChapterId(null);
+      setChapterSlugManual(false);
       setChapterForm({
         number: getNextChapterNumber(activeVolumeId, activePartId),
         title: { en: '', hi: '' },
@@ -637,31 +658,70 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
   };
 
   const handleVolumeChangeInChapterModal = (newVolId) => {
-    const partValid = !chapterForm.part || parts.some((p) => String(p._id) === String(chapterForm.part) && (!p.volume || String(p.volume?._id || p.volume) === String(newVolId)));
+    const partValid = !chapterForm.part || parts.some((p) => String(p._id) === String(chapterForm.part) && (newVolId ? (!p.volume || String(p.volume?._id || p.volume) === String(newVolId)) : !p.volume));
     const effectivePart = partValid ? (chapterForm.part || '') : '';
     let nextNum = chapterForm.number;
+    let nextSlug = chapterForm.slug;
     if (!editingChapterId) {
       nextNum = getNextChapterNumber(newVolId, effectivePart);
+      if (!chapterSlugManual && chapterForm.title?.en) {
+        nextSlug = suggestScopedSlug({
+          titleEn: chapterForm.title.en,
+          number: nextNum,
+          siblings: getChaptersInScope(newVolId, effectivePart),
+        });
+      }
     }
-    setChapterForm((prev) => ({ ...prev, volume: newVolId, part: effectivePart, number: nextNum }));
+    setChapterForm((prev) => ({ ...prev, volume: newVolId, part: effectivePart, number: nextNum, slug: nextSlug }));
   };
 
   const handlePartChangeInChapterModal = (newPartId) => {
+    const selectedPartObj = parts.find((p) => String(p._id) === String(newPartId));
+    const resolvedVolId = selectedPartObj?.volume
+      ? String(selectedPartObj.volume?._id || selectedPartObj.volume)
+      : (chapterForm.volume || '');
     let nextNum = chapterForm.number;
+    let nextSlug = chapterForm.slug;
     if (!editingChapterId) {
-      nextNum = getNextChapterNumber(chapterForm.volume || '', newPartId);
+      nextNum = getNextChapterNumber(resolvedVolId, newPartId);
+      if (!chapterSlugManual && chapterForm.title?.en) {
+        nextSlug = suggestScopedSlug({
+          titleEn: chapterForm.title.en,
+          number: nextNum,
+          siblings: getChaptersInScope(resolvedVolId, newPartId),
+        });
+      }
     }
-    setChapterForm((prev) => ({ ...prev, part: newPartId, number: nextNum }));
+    setChapterForm((prev) => ({ ...prev, volume: resolvedVolId, part: newPartId, number: nextNum, slug: nextSlug }));
   };
 
   const handleSaveChapter = async (e) => {
     e.preventDefault();
     if ((!selectedBook?._id && !isNcert) || !selectedClass?._id) return;
+    const chNumber = Number(chapterForm.number);
+    const scopedSiblings = getChaptersInScope(chapterForm.volume || '', chapterForm.part || '')
+      .filter((c) => !editingChapterId || String(c._id) !== String(editingChapterId));
+    if (scopedSiblings.some((c) => Number(c.number) === chNumber)) {
+      toast.error(`Chapter ${chNumber} already exists in this Volume/Part. Choose another chapter number.`);
+      return;
+    }
+    const resolvedSlug = String(chapterForm.slug || '').trim()
+      ? slugifyText(chapterForm.slug)
+      : suggestScopedSlug({
+          titleEn: chapterForm.title?.en || chapterForm.title?.hi,
+          number: chNumber,
+          siblings: scopedSiblings,
+          excludeId: editingChapterId,
+        });
+    if (resolvedSlug && scopedSiblings.some((c) => String(c.slug || '').toLowerCase() === resolvedSlug)) {
+      toast.error(`Chapter slug "${resolvedSlug}" already exists in this Volume/Part.`);
+      return;
+    }
     try {
       const payload = {
-        number: Number(chapterForm.number),
+        number: chNumber,
         title: chapterForm.title,
-        ...(chapterForm.slug ? { slug: chapterForm.slug } : {}),
+        ...(resolvedSlug ? { slug: resolvedSlug } : {}),
         shortDescription: chapterForm.shortDescription,
         book: isNcert ? null : selectedBook._id,
         class: selectedClass._id,
@@ -702,7 +762,7 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
         isVisible: vol.isVisible !== false,
       });
     } else {
-      const nextNum = (volumes.length || 0) + 1;
+      const nextNum = Math.max(0, ...volumes.map((v) => Number(v.number) || 0)) + 1;
       setEditingVolumeId(null);
       setVolumeForm({
         number: nextNum,
@@ -719,11 +779,22 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
   const handleSaveVolume = async (e) => {
     e.preventDefault();
     if ((!selectedBook?._id && !isNcert) || !selectedClass?._id) return;
+    const volNum = Number(volumeForm.number);
+    const volSlug = slugifyText(volumeForm.slug || `volume-${volNum}`, `volume-${volNum}`);
+    const otherVolumes = volumes.filter((v) => !editingVolumeId || String(v._id) !== String(editingVolumeId));
+    if (otherVolumes.some((v) => Number(v.number) === volNum)) {
+      toast.error(`Volume ${volNum} already exists in this class and session.`);
+      return;
+    }
+    if (otherVolumes.some((v) => String(v.slug || '').toLowerCase() === volSlug)) {
+      toast.error(`Volume slug "${volSlug}" already exists in this class and session.`);
+      return;
+    }
     try {
       const payload = {
-        number: Number(volumeForm.number),
+        number: volNum,
         title: volumeForm.title,
-        slug: volumeForm.slug || `volume-${volumeForm.number}`,
+        slug: volSlug,
         shortDescription: volumeForm.shortDescription,
         kind: 'volume',
         book: isNcert ? null : selectedBook._id,
@@ -827,27 +898,48 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
       const maxPartNum = scopedParts.length > 0 ? Math.max(0, ...scopedParts.map((p) => Number(p.number) || 0)) : 0;
       nextNum = maxPartNum + 1;
     }
-    setPartForm((prev) => ({
-      ...prev,
-      volume: newVolId,
-      number: nextNum,
-      slug: `part-${nextNum}`,
-      title: {
-        ...prev.title,
-        en: `Part ${nextNum}`,
-        hi: `भाग ${nextNum}`,
-      },
-    }));
+    setPartForm((prev) => {
+      const isAutoSlug = !prev.slug || /^part-\d+$/.test(prev.slug);
+      const isAutoEn = !prev.title?.en || /^Part \d+$/.test(prev.title.en);
+      const isAutoHi = !prev.title?.hi || /^भाग \d+$/.test(prev.title.hi);
+      return {
+        ...prev,
+        volume: newVolId,
+        number: nextNum,
+        slug: isAutoSlug ? `part-${nextNum}` : prev.slug,
+        title: {
+          ...prev.title,
+          en: isAutoEn ? `Part ${nextNum}` : prev.title.en,
+          hi: isAutoHi ? `भाग ${nextNum}` : prev.title.hi,
+        },
+      };
+    });
   };
 
   const handleSavePart = async (e) => {
     e.preventDefault();
     if ((!selectedBook?._id && !isNcert) || !selectedClass?._id) return;
+    const partNum = Number(partForm.number);
+    const partSlug = slugifyText(partForm.slug || `part-${partNum}`, `part-${partNum}`);
+    const volKey = partForm.volume ? String(partForm.volume) : '';
+    const sameVolParts = parts.filter((p) => {
+      if (editingPartId && String(p._id) === String(editingPartId)) return false;
+      const pVol = p.volume ? String(p.volume?._id || p.volume) : '';
+      return pVol === volKey;
+    });
+    if (sameVolParts.some((p) => Number(p.number) === partNum)) {
+      toast.error(`Part ${partNum} already exists in this volume/scope.`);
+      return;
+    }
+    if (sameVolParts.some((p) => String(p.slug || '').toLowerCase() === partSlug)) {
+      toast.error(`Part slug "${partSlug}" already exists in this volume/scope.`);
+      return;
+    }
     try {
       const payload = {
-        number: Number(partForm.number),
+        number: partNum,
         title: partForm.title,
-        slug: partForm.slug || `part-${partForm.number}`,
+        slug: partSlug,
         shortDescription: partForm.shortDescription,
         kind: 'part',
         volume: partForm.volume || null,
@@ -931,8 +1023,17 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
       });
     } else {
       setEditingExerciseId(null);
+      const chNum = selectedChapter?.number || 1;
+      const usedMinors = exercises
+        .map((exItem) => {
+          const raw = String(exItem.number || '').trim();
+          const m = raw.match(/^\d+\.(\d+)$/) || raw.match(/^(\d+)$/);
+          return m ? Number(m[1]) : 0;
+        })
+        .filter((n) => Number.isFinite(n));
+      const nextMinor = (usedMinors.length > 0 ? Math.max(0, ...usedMinors) : 0) + 1;
       setExerciseForm({
-        number: `${selectedChapter?.number || 1}.${exercises.length + 1}`,
+        number: `${chNum}.${nextMinor}`,
         title: { en: '', hi: '' },
         status: 'published',
       });
@@ -943,9 +1044,16 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
   const handleSaveExercise = async (e) => {
     e.preventDefault();
     if (!selectedChapter?._id) return;
+    const exNum = String(exerciseForm.number || '').trim();
+    if (!exNum) return;
+    const otherEx = exercises.filter((exItem) => !editingExerciseId || String(exItem._id) !== String(editingExerciseId));
+    if (otherEx.some((exItem) => String(exItem.number || '').trim() === exNum)) {
+      toast.error(`Exercise ${exNum} already exists in Chapter ${selectedChapter.number}.`);
+      return;
+    }
     try {
       const payload = {
-        number: String(exerciseForm.number),
+        number: exNum,
         title: exerciseForm.title,
         book: selectedBook?._id,
         chapter: selectedChapter._id,
@@ -1049,8 +1157,9 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
       });
     } else {
       setEditingTopicId(null);
+      const nextTopicNum = Math.max(0, ...topics.map((t) => Number(t.number) || 0)) + 1;
       setTopicForm({
-        number: (topics.length || 0) + 1,
+        number: nextTopicNum,
         title: { en: '', hi: '' },
         shortDescription: { en: '', hi: '' },
         notes: { en: '', hi: '' },
@@ -1066,9 +1175,15 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
   const handleSaveTopic = async (e) => {
     e.preventDefault();
     if ((!selectedBook?._id && !isNcert) || !selectedClass?._id || !selectedChapter?._id) return;
+    const tpNum = Number(topicForm.number);
+    const otherTopics = topics.filter((t) => !editingTopicId || String(t._id) !== String(editingTopicId));
+    if (otherTopics.some((t) => Number(t.number) === tpNum)) {
+      toast.error(`Topic ${tpNum} already exists in Chapter ${selectedChapter.number}.`);
+      return;
+    }
     try {
       const payload = {
-        number: Number(topicForm.number),
+        number: tpNum,
         title: topicForm.title,
         shortDescription: topicForm.shortDescription,
         notes: topicForm.notes,
@@ -3883,7 +3998,7 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
                   >
                     <option value="">{uiText('No Part')}</option>
                     {parts
-                      .filter((p) => !chapterForm.volume || !p.volume || String(p.volume?._id || p.volume) === String(chapterForm.volume))
+                      .filter((p) => (chapterForm.volume ? (!p.volume || String(p.volume?._id || p.volume) === String(chapterForm.volume)) : !p.volume))
                       .map((p) => (
                         <option key={p._id} value={p._id}>
                           Part {p.number}: {p.title?.en || `Part ${p.number}`}
@@ -3908,7 +4023,24 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
                   type="text"
                   placeholder={uiText('e.g. Real Numbers')}
                   value={chapterForm.title.en}
-                  onChange={(e) => setChapterForm({ ...chapterForm, title: { ...chapterForm.title, en: e.target.value } })}
+                  onChange={(e) => {
+                    const nextEn = e.target.value;
+                    setChapterForm((prev) => ({
+                      ...prev,
+                      title: { ...prev.title, en: nextEn },
+                      ...(!editingChapterId && !chapterSlugManual
+                        ? {
+                            slug: nextEn.trim()
+                              ? suggestScopedSlug({
+                                  titleEn: nextEn,
+                                  number: prev.number,
+                                  siblings: getChaptersInScope(prev.volume || '', prev.part || ''),
+                                })
+                              : '',
+                          }
+                        : {}),
+                    }));
+                  }}
                   className="w-full h-8.5 rounded-xl border border-border bg-background px-3 text-xs"
                   required
                 />
@@ -3929,7 +4061,11 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
                   type="text"
                   placeholder={uiText('Auto-generated from title if blank')}
                   value={chapterForm.slug || ''}
-                  onChange={(e) => setChapterForm({ ...chapterForm, slug: e.target.value })}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setChapterSlugManual(Boolean(val.trim()));
+                    setChapterForm({ ...chapterForm, slug: val });
+                  }}
                   className="w-full h-8.5 rounded-xl border border-border bg-background px-3 text-xs font-mono"
                 />
               </div>
@@ -4120,7 +4256,7 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
                     <option value="">{uiText('Entire Class / Book')}</option>
                     {chapters.map((ch) => (
                       <option key={ch._id} value={ch._id}>
-                        {uiText('Ch ')}{ch.number}: {ch.title?.en}
+                        {formatChapterScopeOption(ch)}
                       </option>
                     ))}
                   </select>
@@ -4245,7 +4381,7 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
                   <option value="">{uiText('Entire Class / Book')}</option>
                   {chapters.map((ch) => (
                     <option key={ch._id} value={ch._id}>
-                      {uiText('Ch ')}{ch.number}: {ch.title?.en}
+                      {formatChapterScopeOption(ch)}
                     </option>
                   ))}
                 </select>
@@ -4389,16 +4525,16 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
                     value={partForm.number}
                     onChange={(e) => {
                       const num = e.target.value;
-                      setPartForm({
-                        ...partForm,
+                      setPartForm((prev) => ({
+                        ...prev,
                         number: num,
-                        slug: partForm.slug || `part-${num}`,
+                        slug: !prev.slug || /^part-\d+$/.test(prev.slug) ? `part-${num}` : prev.slug,
                         title: {
-                          ...partForm.title,
-                          en: partForm.title?.en || `Part ${num}`,
-                          hi: partForm.title?.hi || `भाग ${num}`,
+                          ...prev.title,
+                          en: !prev.title?.en || /^Part \d+$/.test(prev.title.en) ? `Part ${num}` : prev.title.en,
+                          hi: !prev.title?.hi || /^भाग \d+$/.test(prev.title.hi) ? `भाग ${num}` : prev.title.hi,
                         },
-                      });
+                      }));
                     }}
                     className="w-full h-8.5 rounded-xl border border-border bg-background px-3 text-xs font-bold"
                     required
@@ -4555,16 +4691,16 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
                     value={volumeForm.number}
                     onChange={(e) => {
                       const num = e.target.value;
-                      setVolumeForm({
-                        ...volumeForm,
+                      setVolumeForm((prev) => ({
+                        ...prev,
                         number: num,
-                        slug: volumeForm.slug || `volume-${num}`,
+                        slug: !prev.slug || /^volume-\d+$/.test(prev.slug) ? `volume-${num}` : prev.slug,
                         title: {
-                          ...volumeForm.title,
-                          en: volumeForm.title?.en || `Volume ${num}`,
-                          hi: volumeForm.title?.hi || `वॉल्यूम ${num}`,
+                          ...prev.title,
+                          en: !prev.title?.en || /^Volume \d+$/.test(prev.title.en) ? `Volume ${num}` : prev.title.en,
+                          hi: !prev.title?.hi || /^वॉल्यूम \d+$/.test(prev.title.hi) ? `वॉल्यूम ${num}` : prev.title.hi,
                         },
-                      });
+                      }));
                     }}
                     className="w-full h-8.5 rounded-xl border border-border bg-background px-3 text-xs font-bold"
                     required

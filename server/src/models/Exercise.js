@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { slugify } from '../utils/slug.js';
+import { normalizeSession, slugify } from '../utils/slug.js';
 import { contentPlugin } from './plugins/content.js';
 import { ObjectId, languageMode, l10n, richL10n, seo } from './schemas/common.js';
 import { joinSearch, l10nText, labels } from '../services/searchText.js';
@@ -15,7 +15,7 @@ const exerciseSchema = new mongoose.Schema(
     chapter: { type: ObjectId, ref: 'Chapter', required: true, index: true },
     class: { type: ObjectId, ref: 'Class', index: true },
     subject: { type: ObjectId, ref: 'Subject', index: true },
-    book: { type: ObjectId, ref: 'Book', index: true },
+    book: { type: ObjectId, ref: 'Book', default: null, index: true },
     academicSession: { type: String, default: '2026-27', trim: true, index: true },
     number: { type: String, required: true, trim: true, maxlength: 20 },
     title: l10n(),
@@ -37,22 +37,24 @@ const exerciseSchema = new mongoose.Schema(
 
 exerciseSchema.plugin(contentPlugin);
 exerciseSchema.index({ chapter: 1, slug: 1 }, { unique: true });
+exerciseSchema.index({ chapter: 1, number: 1 }, { unique: true, name: 'exercise_chapter_number_unique' });
 exerciseSchema.index({ chapter: 1, sortOrder: 1 });
 exerciseSchema.index({ searchText: 'text' }, { default_language: 'none' });
 
 exerciseSchema.pre('validate', async function buildExercise() {
+  this.number = String(this.number ?? '').trim();
   this.slug = slugify(this.slug || `prashnavali-${this.number}`, `prashnavali-${this.number}`);
   const chapter = this.chapter
-      ? await mongoose.model('Chapter').findById(this.chapter).select('class subject number title academicSession book').lean()
+    ? await mongoose.model('Chapter').findById(this.chapter).select('class subject number title academicSession book').lean()
     : null;
-    if (chapter) this.academicSession = chapter.academicSession || this.academicSession;
-    if (!chapter) {
+  if (!chapter) {
     this.invalidate('chapter', 'Parent chapter not found');
     return;
   }
+  this.academicSession = normalizeSession(chapter.academicSession || this.academicSession);
   this.class = chapter.class;
   this.subject = chapter.subject;
-  if (chapter.book) this.book = chapter.book;
+  this.book = chapter.book ?? null;
   const cls = await mongoose.model('Class').findById(chapter.class).select('number').lean();
   this.searchText = joinSearch(
     labels.class(cls?.number),
@@ -66,7 +68,7 @@ exerciseSchema.pre('validate', async function buildExercise() {
 
 exerciseSchema.pre('save', function flagChildren() {
   this.$locals.refreshChildren =
-    !this.isNew && (this.isModified('number') || this.isModified('chapter') || this.isModified('class'));
+    !this.isNew && (this.isModified('number') || this.isModified('chapter') || this.isModified('class') || this.isModified('book') || this.isModified('academicSession'));
 });
 
 exerciseSchema.post('save', async function refreshQuestions(doc) {

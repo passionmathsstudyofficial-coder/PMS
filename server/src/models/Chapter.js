@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { RESERVED_SUBJECT_SEGMENTS, slugify } from '../utils/slug.js';
+import { RESERVED_CONTENT_SEGMENTS, normalizeRefId, normalizeSession, slugify } from '../utils/slug.js';
 import { contentPlugin } from './plugins/content.js';
 import { ObjectId, languageMode, l10n, richL10n, seo, textL10n } from './schemas/common.js';
 import { joinSearch, l10nText, labels } from '../services/searchText.js';
@@ -43,21 +43,44 @@ const chapterSchema = new Schema(
 );
 
 chapterSchema.plugin(contentPlugin);
-chapterSchema.index({ class: 1, subject: 1, book: 1, volume: 1, part: 1, academicSession: 1, slug: 1 }, { unique: true });
+chapterSchema.index(
+  { class: 1, subject: 1, book: 1, volume: 1, part: 1, academicSession: 1, slug: 1 },
+  { unique: true, partialFilterExpression: { status: 'published' }, name: 'chapter_scoped_slug_unique' }
+);
 chapterSchema.index(
   { class: 1, subject: 1, volume: 1, part: 1, academicSession: 1, number: 1 },
-  { unique: true, partialFilterExpression: { book: null, volume: { $type: 'objectId' } } }
+  { unique: true, partialFilterExpression: { book: null, volume: { $type: 'objectId' } }, name: 'chapter_ncert_vol_number_unique' }
+);
+chapterSchema.index(
+  { class: 1, subject: 1, volume: 1, part: 1, academicSession: 1, number: 1 },
+  { unique: true, partialFilterExpression: { book: null, part: { $type: 'objectId' } }, name: 'chapter_ncert_part_number_unique' }
+);
+chapterSchema.index(
+  { class: 1, subject: 1, volume: 1, part: 1, academicSession: 1, number: 1 },
+  { unique: true, partialFilterExpression: { book: null, status: 'published' }, name: 'chapter_ncert_pub_number_unique' }
 );
 chapterSchema.index(
   { book: 1, class: 1, volume: 1, part: 1, academicSession: 1, number: 1 },
-  { unique: true, partialFilterExpression: { book: { $type: 'objectId' }, volume: { $type: 'objectId' } } }
+  { unique: true, partialFilterExpression: { book: { $type: 'objectId' }, volume: { $type: 'objectId' } }, name: 'chapter_ref_vol_number_unique' }
+);
+chapterSchema.index(
+  { book: 1, class: 1, volume: 1, part: 1, academicSession: 1, number: 1 },
+  { unique: true, partialFilterExpression: { book: { $type: 'objectId' }, part: { $type: 'objectId' } }, name: 'chapter_ref_part_number_unique' }
+);
+chapterSchema.index(
+  { book: 1, class: 1, volume: 1, part: 1, academicSession: 1, number: 1 },
+  { unique: true, partialFilterExpression: { book: { $type: 'objectId' }, status: 'published' }, name: 'chapter_ref_pub_number_unique' }
 );
 chapterSchema.index({ class: 1, subject: 1, sortOrder: 1, number: 1 });
 chapterSchema.index({ searchText: 'text' }, { default_language: 'none' });
 
 chapterSchema.pre('validate', async function buildChapter() {
+  this.book = normalizeRefId(this.book);
+  this.volume = normalizeRefId(this.volume);
+  this.part = normalizeRefId(this.part);
+  this.academicSession = normalizeSession(this.academicSession);
   this.slug = slugify(this.slug || `adhyay-${this.number}`, `adhyay-${this.number}`);
-  if (RESERVED_SUBJECT_SEGMENTS.has(this.slug)) this.invalidate('slug', 'This slug is reserved');
+  if (RESERVED_CONTENT_SEGMENTS.has(this.slug)) this.invalidate('slug', 'This slug is reserved');
   const cls = this.class ? await mongoose.model('Class').findById(this.class).select('number').lean() : null;
   this.searchText = joinSearch(
     labels.class(cls?.number),
@@ -71,7 +94,7 @@ chapterSchema.pre('validate', async function buildChapter() {
 
 chapterSchema.pre('save', function flagChildren() {
   this.$locals.refreshChildren =
-    !this.isNew && (this.isModified('number') || this.isModified('title') || this.isModified('class') || this.isModified('subject'));
+    !this.isNew && (this.isModified('number') || this.isModified('title') || this.isModified('class') || this.isModified('subject') || this.isModified('book') || this.isModified('academicSession'));
 });
 
 chapterSchema.post('save', async function refreshExercises(doc) {

@@ -92,6 +92,8 @@ const CHAPTER_DEFAULTS = {
   class: null,
   subject: null,
   book: null,
+  volume: null,
+  part: null,
   academicSession: '2026-27',
   number: undefined,
   title: {},
@@ -130,9 +132,14 @@ export function ChapterEditor({ id }) {
   const subjectSlug = form?.subject?.slug;
   const book = form?.book || editor.doc?.book;
   const bookSlug = book?.slug;
+  const classId = refId(form?.class);
+  const bookId = refId(book);
+  const volumeId = refId(form?.volume);
+  const prefixSegs = [form?.volume?.slug, form?.part?.slug].filter((seg, i, a) => Boolean(seg) && a.indexOf(seg) === i);
+  const prefixPath = prefixSegs.length ? `/${prefixSegs.join('/')}` : '';
   const path = bookSlug && classSlug && form.slug
-    ? `/reference-solutions/${bookSlug}/${classSlug}/${form.slug}`
-    : (classSlug && subjectSlug && form.slug ? `/${classSlug}/${subjectSlug}/${form.slug}` : null);
+    ? `/reference-solutions/${bookSlug}/${classSlug}${prefixPath}/${form.slug}`
+    : (classSlug && subjectSlug && form.slug ? `/${classSlug}/${subjectSlug}${prefixPath}/${form.slug}` : null);
 
   return (
     <EditorGate editor={editor}>
@@ -171,14 +178,59 @@ export function ChapterEditor({ id }) {
                 <RefSelect
                   label={uiText("Reference Book (Optional — संदर्भ पुस्तक)")}
                   resource="books"
+                  clearable
                   value={form.book}
-                  onChange={(v) => setField('book', v)}
-                  labelOf={(b) => adminText(b.title) || b.name || uiText("Book")}
+                  onChange={(v) => {
+                    setField('book', v);
+                    setField('volume', null);
+                    setField('part', null);
+                  }}
+                  getLabel={(b) => adminText(b.title) || b.name || uiText("Book")}
                 />
                 <AcademicSessionField value={form.academicSession} onChange={(v) => setField('academicSession', v)} />
+                <RefSelect
+                  label={uiText("Volume (Optional)")}
+                  resource="book-parts"
+                  clearable
+                  value={form.volume}
+                  onChange={(v) => {
+                    setField('volume', v);
+                    if (form.part?.volume && String(form.part.volume?._id || form.part.volume) !== String(v?._id || '')) {
+                      setField('part', null);
+                    }
+                  }}
+                  params={{
+                    ...(classId ? { class: classId } : {}),
+                    book: bookId || 'null',
+                    kind: 'volume',
+                    ...(form.academicSession ? { academicSession: form.academicSession } : {}),
+                  }}
+                />
+                <RefSelect
+                  label={uiText("Part (Optional)")}
+                  resource="book-parts"
+                  clearable
+                  value={form.part}
+                  onChange={(v) => {
+                    setField('part', v);
+                    if (v?.volume && !form.volume) setField('volume', v.volume);
+                  }}
+                  params={{
+                    ...(classId ? { class: classId } : {}),
+                    book: bookId || 'null',
+                    kind: 'part',
+                    ...(volumeId ? { volume: volumeId } : {}),
+                    ...(form.academicSession ? { academicSession: form.academicSession } : {}),
+                  }}
+                />
                 <NumberField label={uiText("अध्याय number")} required value={form.number} onChange={(v) => setField('number', v)} min={0} />
                 <NumberField label={uiText('Syllabus marks (optional)')} value={form.syllabusMarks} onChange={(v) => setField('syllabusMarks', v)} min={0} />
-                <SlugField value={form.slug} onChange={(v) => setField('slug', v)} suggestion={form.number !== undefined ? `adhyay-${form.number}` : ''} prefix={classSlug ? `/${classSlug}/${subjectSlug || 'maths'}/` : undefined} />
+                <SlugField
+                  value={form.slug}
+                  onChange={(v) => setField('slug', v)}
+                  suggestion={form.number !== undefined ? `adhyay-${form.number}` : ''}
+                  prefix={classSlug ? (bookSlug ? `/reference-solutions/${bookSlug}/${classSlug}${prefixPath}/` : `/${classSlug}/${subjectSlug || 'maths'}${prefixPath}/`) : undefined}
+                />
                 <L10nField className="sm:col-span-2" label={uiText("Title")} required value={form.title} onChange={(v) => setField('title', v)} placeholder={uiText("समांतर श्रेढ़ियाँ / Arithmetic Progressions")} />
                 <L10nField className="sm:col-span-2" label={uiText("Short description")} multiline rows={2} value={form.shortDescription} onChange={(v) => setField('shortDescription', v)} />
               </div>
