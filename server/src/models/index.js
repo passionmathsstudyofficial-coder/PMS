@@ -35,3 +35,4 @@ export { BookClass } from './BookClass.js';
 export { BookPart } from './BookPart.js';
 
 export { initializeStudyCms } from './StudyContent.js';
+export { initializeNcertManagement } from '../services/ncertInit.js';

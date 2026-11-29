@@ -24,11 +24,12 @@ async function main() {
   ]);
   const { connectDB } = database;
   disconnectDB = database.disconnectDB;
-  const { SiteSettings, ensureDefaultSessions, ensureDefaultLandingPages, ensureDefaultHomepageSections, ensureDefaultHeaderFooter, initializeStudyCms } = models;
+  const { SiteSettings, ensureDefaultSessions, ensureDefaultLandingPages, ensureDefaultHomepageSections, ensureDefaultHeaderFooter, initializeStudyCms, initializeNcertManagement } = models;
   await connectDB(env.MONGODB_URI);
   await SiteSettings.getSingleton();
   await ensureDefaultSessions();
   await initializeStudyCms();
+  await initializeNcertManagement();
   await ensureDefaultLandingPages();
   await ensureDefaultHomepageSections();
   await ensureDefaultHeaderFooter();

@@ -146,6 +146,7 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
   const [chapterForm, setChapterForm] = useState({
     number: 1,
     title: { en: '', hi: '' },
+    slug: '',
     shortDescription: { en: '', hi: '' },
     status: 'published',
     volume: '',
@@ -602,6 +603,7 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
       setChapterForm({
         number: ch.number,
         title: ch.title || { en: '', hi: '' },
+        slug: ch.slug || '',
         shortDescription: ch.shortDescription || { en: '', hi: '' },
         status: ch.status || 'published',
         volume: ch.volume?._id || ch.volume || '',
@@ -615,6 +617,7 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
       setChapterForm({
         number: (partChapters.length || 0) + 1,
         title: { en: '', hi: '' },
+        slug: '',
         shortDescription: { en: '', hi: '' },
         status: 'published',
         volume: activeVolumeId || '',
@@ -631,6 +634,7 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
       const payload = {
         number: Number(chapterForm.number),
         title: chapterForm.title,
+        ...(chapterForm.slug ? { slug: chapterForm.slug } : {}),
         shortDescription: chapterForm.shortDescription,
         book: isNcert ? null : selectedBook._id,
         class: selectedClass._id,
@@ -1395,7 +1399,13 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
                 <button
                   key={num}
                   type="button"
-                  onClick={() => classObj && setSelectedClass(classObj)}
+                  onClick={() => {
+                    if (classObj) {
+                      setSelectedClass(classObj);
+                      setSelectedPartFilter('all');
+                      setSelectedVolumeFilter('all');
+                    }
+                  }}
                   className={cn(
                     'h-8 min-w-8 rounded-lg px-2 text-xs font-bold transition-all cursor-pointer border',
                     isSelected
@@ -1417,7 +1427,11 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
           <span className="text-xs font-bold text-foreground">{uiText('Session')}:</span>
           <select
             value={selectedSession}
-            onChange={(e) => setSelectedSession(e.target.value)}
+            onChange={(e) => {
+              setSelectedSession(e.target.value);
+              setSelectedPartFilter('all');
+              setSelectedVolumeFilter('all');
+            }}
             className="h-8.5 rounded-xl border border-border bg-background px-3 text-xs font-bold text-foreground focus:ring-1 focus:ring-brand"
           >
             {sessions.map((s) => (
@@ -2587,10 +2601,12 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
               </thead>
               <tbody>
                 {(() => {
+                  const activePartMatches = selectedPartFilter === 'all' || selectedPartFilter === 'none' || parts.some((p) => p._id === selectedPartFilter);
+                  const effectivePartFilter = activePartMatches ? selectedPartFilter : 'all';
                   const filteredChapters = chapters.filter((ch) => {
-                    if (selectedPartFilter === 'all') return true;
-                    if (selectedPartFilter === 'none') return !ch.part;
-                    return String(ch.part?._id || ch.part) === String(selectedPartFilter);
+                    if (effectivePartFilter === 'all') return true;
+                    if (effectivePartFilter === 'none') return !ch.part;
+                    return String(ch.part?._id || ch.part) === String(effectivePartFilter);
                   });
 
                   if (filteredChapters.length === 0) {
@@ -3782,6 +3798,16 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
                   value={chapterForm.title.hi}
                   onChange={(e) => setChapterForm({ ...chapterForm, title: { ...chapterForm.title, hi: e.target.value } })}
                   className="w-full h-8.5 rounded-xl border border-border bg-background px-3 text-xs"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold block mb-1">{uiText('Chapter Slug (Optional)')}</label>
+                <input
+                  type="text"
+                  placeholder={uiText('Auto-generated from title if blank')}
+                  value={chapterForm.slug || ''}
+                  onChange={(e) => setChapterForm({ ...chapterForm, slug: e.target.value })}
+                  className="w-full h-8.5 rounded-xl border border-border bg-background px-3 text-xs font-mono"
                 />
               </div>
               <div className="flex gap-2 justify-end pt-3 border-t">

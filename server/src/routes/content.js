@@ -45,6 +45,22 @@ router.use(async (req, res, next) => { if (req.method === 'GET') await cache.syn
 router.use((req,res,next) => req.method === 'GET' ? optionalAuth(req,res,() => req.query.scope === 'admin' || req.admin && req.query.lang === undefined ? next() : languageResponse(req,res,next)) : next());
 const idFilter = (query, keys) =>
   Object.fromEntries(keys.filter((k) => isObjectId(query[k])).map((k) => [k, query[k]]));
+
+const sessionFilter = (query, defaultSession = '2026-27') => {
+  if (!query?.academicSession) return {};
+  const s = String(query.academicSession);
+  if (s === defaultSession || s === 'current') {
+    return {
+      $or: [
+        { academicSession: s },
+        { academicSession: null },
+        { academicSession: '' },
+        { academicSession: { $exists: false } },
+      ],
+    };
+  }
+  return { academicSession: s };
+};
 const copySuffix = () => `copy-${crypto.randomBytes(2).toString('hex')}`;
 const copyTitle = (value) => ({
   hi: value?.hi ? `${value.hi} (कॉपी)` : '',
@@ -118,7 +134,7 @@ router.use('/book-parts', crudRouter(BookPart, {
     ...(q.book === 'none' || q.book === 'null' || q.book === 'ncert' ? { book: null } : {}),
     ...(q.kind ? { kind: String(q.kind) } : {}),
     ...(q.volume === 'none' || q.volume === 'null' ? { volume: null } : {}),
-    ...(q.academicSession ? { academicSession: String(q.academicSession) } : {}),
+    ...sessionFilter(q),
     ...(q.status ? { status: String(q.status) } : {}),
   }),
   publicFilters: q => ({
@@ -126,7 +142,7 @@ router.use('/book-parts', crudRouter(BookPart, {
     ...(q.book === 'none' || q.book === 'null' || q.book === 'ncert' ? { book: null } : {}),
     ...(q.kind ? { kind: String(q.kind) } : {}),
     ...(q.volume === 'none' || q.volume === 'null' ? { volume: null } : {}),
-    ...(q.academicSession ? { academicSession: String(q.academicSession) } : {}),
+    ...sessionFilter(q),
   }),
   populate: {
     list: [
@@ -227,15 +243,15 @@ router.use(
       ...(q.book === 'none' || q.book === 'null' || q.book === 'ncert' ? { book: null } : {}),
       ...(q.volume === 'none' || q.volume === 'null' ? { volume: null } : {}),
       ...(q.part === 'none' || q.part === 'null' ? { part: null } : {}),
-      ...(q.academicSession ? { academicSession: String(q.academicSession) } : {}),
+      ...sessionFilter(q),
       ...(q.status ? { status: String(q.status) } : {}),
     }),
-    publicFilters: (q) => ({
+    publicFilters: async (q) => ({
       ...idFilter(q, ['class', 'subject', 'book', 'volume', 'part']),
       ...(q.book === 'none' || q.book === 'null' || q.book === 'ncert' ? { book: null } : {}),
       ...(q.volume === 'none' || q.volume === 'null' ? { volume: null } : {}),
       ...(q.part === 'none' || q.part === 'null' ? { part: null } : {}),
-      ...(q.academicSession ? { academicSession: String(q.academicSession) } : {}),
+      ...sessionFilter(q),
     }),
     populate: {
       list: [
@@ -265,6 +281,9 @@ router.use(
       }
       if (doc.part === '' || doc.part === 'none' || doc.part === 'null') {
         doc.part = null;
+      }
+      if (!doc.academicSession) {
+        doc.academicSession = '2026-27';
       }
       if (doc.part) {
         const partDoc = await BookPart.findById(doc.part).select('book class').lean();
@@ -445,15 +464,15 @@ router.use(
     adminFilters: (q) => ({
       ...idFilter(q, ['class', 'subject', 'chapter', 'topic', 'exercise', 'book']),
       ...(q.resourceType ? { resourceType: String(q.resourceType) } : {}),
-      ...(q.academicSession ? { academicSession: String(q.academicSession) } : {}),
+      ...sessionFilter(q),
       ...(q.year ? { year: Number(q.year) } : {}),
       ...(q.featured === 'true' ? { featured: true } : {}),
       ...(q.status ? { status: String(q.status) } : {}),
     }),
-    publicFilters: (q) => ({
+    publicFilters: async (q) => ({
       ...idFilter(q, ['class', 'subject', 'chapter', 'topic', 'exercise', 'book']),
       ...(q.resourceType ? { resourceType: String(q.resourceType) } : {}),
-      ...(q.academicSession ? { academicSession: String(q.academicSession) } : {}),
+      ...sessionFilter(q),
       ...(q.year ? { year: Number(q.year) } : {}),
       ...(q.featured === 'true' ? { featured: true } : {}),
     }),
@@ -493,7 +512,7 @@ router.use(
       ...(q.category ? { category: String(q.category) } : {}),
       ...(q.featured === 'true' ? { featured: true } : {}),
     }),
-    publicFilters: (q) => ({
+    publicFilters: async (q) => ({
       ...idFilter(q, ['class', 'subject', 'chapter', 'topic']),
       ...(q.slug ? { slug: String(q.slug) } : {}),
       ...(q.category ? { category: String(q.category) } : {}),
@@ -611,12 +630,18 @@ router.use(
       ...(isObjectId(q.book) ? {
         $or: [{ book: q.book }, { chapter: { $in: await Chapter.distinct('_id', { book: q.book }) } }],
       } : {}),
-      ...(q.academicSession ? { academicSession: String(q.academicSession) } : {}),
+      ...(q.book === 'none' || q.book === 'null' || q.book === 'ncert' ? {
+        $or: [{ book: null }, { chapter: { $in: await Chapter.distinct('_id', { book: null }) } }],
+      } : {}),
+      ...sessionFilter(q),
       ...(q.status ? { status: String(q.status) } : {}),
     }),
-    publicFilters: (q) => ({
+    publicFilters: async (q) => ({
       ...idFilter(q, ['chapter', 'class']),
-      ...(q.academicSession ? { academicSession: String(q.academicSession) } : {}),
+      ...(q.book === 'none' || q.book === 'null' || q.book === 'ncert' ? {
+        $or: [{ book: null }, { chapter: { $in: await Chapter.distinct('_id', { book: null }) } }],
+      } : {}),
+      ...sessionFilter(q),
     }),
     populate: {
       list: [{ path: 'chapter', select: 'number title slug' }, classPopulate],
@@ -745,17 +770,19 @@ router.use(
     defaultSort: { sortOrder: 1, createdAt: 1 },
     adminFilters: (q) => ({
       ...idFilter(q, ['exercise', 'chapter', 'class', 'subject', 'book', 'topic']),
+      ...(q.book === 'none' || q.book === 'null' || q.book === 'ncert' ? { book: null } : {}),
       ...(['easy', 'medium', 'hard'].includes(q.difficulty) ? { difficulty: q.difficulty } : {}),
       ...(q.questionType ? { questionType: String(q.questionType) } : {}),
       ...(q.isImportant === 'true' ? { isImportant: true } : {}),
       ...(q.featured === 'true' ? { featured: true } : {}),
-      ...(q.academicSession ? { academicSession: String(q.academicSession) } : {}),
+      ...sessionFilter(q),
       ...(q.status ? { status: String(q.status) } : {}),
     }),
-    publicFilters: (q) => ({
+    publicFilters: async (q) => ({
       ...idFilter(q, ['exercise', 'chapter', 'book', 'topic']),
+      ...(q.book === 'none' || q.book === 'null' || q.book === 'ncert' ? { book: null } : {}),
       ...(q.questionType ? { questionType: String(q.questionType) } : {}),
-      ...(q.academicSession ? { academicSession: String(q.academicSession) } : {}),
+      ...sessionFilter(q),
     }),
     populate: {
       list: [
@@ -896,14 +923,15 @@ router.use(
       ...(q.scoped === 'true' && !isObjectId(q.studyClass) ? { studyClass: { $ne: null } } : {}),
       ...(q.legacy === 'true' ? { studyClass: null } : {}),
       ...(q.category ? { category: String(q.category) } : {}),
-      ...(q.academicSession ? { academicSession: String(q.academicSession) } : {}),
+      ...sessionFilter(q),
       ...(q.status ? { status: String(q.status) } : {}),
     }),
-    publicFilters: (q) => ({
+    publicFilters: async (q) => ({
       ...studyFilters(q),
       ...idFilter(q, ['class', 'chapter', 'topic', 'book']),
+      ...(q.book === 'none' || q.book === 'null' || q.book === 'ncert' ? { book: null } : {}),
       ...(q.category ? { category: String(q.category) } : {}),
-      ...(q.academicSession ? { academicSession: String(q.academicSession) } : {}),
+      ...sessionFilter(q),
     }),
     populate: {
       list: [{ path: 'studyClass', select: 'number title slug' }, { path: 'studyChapter', select: 'number title slug' }, classPopulate, { path: 'chapter', select: 'number title' }, { path: 'topic', select: 'number title' }, { path: 'book', select: 'title author slug' }, { path: 'pdfFile', select: MEDIA_SELECT }],
@@ -961,17 +989,18 @@ router.use(
       ...(q.scoped === 'true' && !isObjectId(q.studyClass) ? { studyClass: { $ne: null } } : {}),
       ...(q.legacy === 'true' ? { studyClass: null } : {}),
       ...(q.category ? { category: String(q.category) } : {}),
-      ...(q.academicSession ? { academicSession: String(q.academicSession) } : {}),
+      ...sessionFilter(q),
       ...(q.year ? { year: Number(q.year) } : {}),
       ...(q.difficulty ? { difficulty: String(q.difficulty) } : {}),
       ...(q.questionType ? { questionType: String(q.questionType) } : {}),
       ...(q.status ? { status: String(q.status) } : {}),
     }),
-    publicFilters: (q) => ({
+    publicFilters: async (q) => ({
       ...studyFilters(q),
       ...idFilter(q, ['class', 'chapter', 'topic', 'book']),
+      ...(q.book === 'none' || q.book === 'null' || q.book === 'ncert' ? { book: null } : {}),
       ...(q.category ? { category: String(q.category) } : {}),
-      ...(q.academicSession ? { academicSession: String(q.academicSession) } : {}),
+      ...sessionFilter(q),
       ...(q.year ? { year: Number(q.year) } : {}),
       ...(q.difficulty ? { difficulty: String(q.difficulty) } : {}),
       ...(q.questionType ? { questionType: String(q.questionType) } : {}),
