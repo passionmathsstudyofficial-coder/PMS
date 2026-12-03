@@ -141,7 +141,7 @@ export default function SamplePapersPage({ data, breadcrumbs }) {
         </div>
 
         {/* Blueprint & Exam Pattern Card */}
-        <div className="mb-8 rounded-2xl border border-amber-500/20 bg-gradient-to-r from-amber-500/5 via-card to-brand/5 p-5 sm:p-6">
+        <div className="mb-8 rounded-2xl border border-amber-500/20 bg-linear-to-r from-amber-500/5 via-card to-brand/5 p-5 sm:p-6">
           <h3 className="text-sm font-bold text-foreground flex items-center gap-2 mb-2">
             <Sparkles className="size-4 text-brand" />
             <span>{uiText("CBSE Examination Pattern & Blueprint (")}{currentSession})</span>

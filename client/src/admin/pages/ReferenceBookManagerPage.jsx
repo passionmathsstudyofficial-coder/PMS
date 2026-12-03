@@ -822,12 +822,12 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
   const handleDeleteVolume = async (vol) => {
     const linkedChapters = chapters.filter((c) => String(c.volume?._id || c.volume) === String(vol._id));
     if (linkedChapters.length > 0) {
-      alert(`Cannot delete Volume ${vol.number} (${vol.title?.en || ''}) because it contains ${linkedChapters.length} chapters. Please move or delete those chapters first.`);
+      window.alert(`Cannot delete Volume ${vol.number} (${vol.title?.en || ''}) because it contains ${linkedChapters.length} chapters. Please move or delete those chapters first.`);
       return;
     }
     const linkedParts = parts.filter((p) => String(p.volume?._id || p.volume) === String(vol._id));
     if (linkedParts.length > 0) {
-      alert(`Cannot delete Volume ${vol.number} (${vol.title?.en || ''}) because it contains ${linkedParts.length} parts. Please reassign those parts first.`);
+      window.alert(`Cannot delete Volume ${vol.number} (${vol.title?.en || ''}) because it contains ${linkedParts.length} parts. Please reassign those parts first.`);
       return;
     }
     if (!window.confirm(`Are you sure you want to delete Volume ${vol.number}: "${vol.title?.en || ''}"?`)) return;
@@ -968,7 +968,7 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
   const handleDeletePart = async (part) => {
     const linked = chapters.filter((c) => String(c.part?._id || c.part) === String(part._id));
     if (linked.length > 0) {
-      alert(`Cannot delete Part ${part.number} (${part.title?.en || ''}) because it contains ${linked.length} chapters. Please move or delete those chapters first.`);
+      window.alert(`Cannot delete Part ${part.number} (${part.title?.en || ''}) because it contains ${linked.length} chapters. Please move or delete those chapters first.`);
       return;
     }
     if (!window.confirm(`Are you sure you want to delete Part ${part.number}: "${part.title?.en || ''}"?`)) return;
