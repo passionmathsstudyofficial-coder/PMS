@@ -5,6 +5,7 @@ import { contentPlugin } from './plugins/content.js';
 import { AttachmentSchema, DIFFICULTIES, FormulaSchema, ObjectId, languageMode, l10n, richL10n, seo, textL10n } from './schemas/common.js';
 import { SolutionBlockSchema } from './SolutionBlock.js';
 import { blocksText, joinSearch, l10nText, labels } from '../services/searchText.js';
+import { parseExternalPdfUrl } from '../utils/externalPdf.js';
 
 const importantQuestionSchema = new mongoose.Schema(
   {
@@ -29,7 +30,35 @@ const importantQuestionSchema = new mongoose.Schema(
     content: richL10n(),
     attachments: [AttachmentSchema],
     pdfFile: { type: ObjectId, ref: 'Media' },
-    pdfUrl: { type: String, default: '', trim: true, maxlength: 2000 },
+    pdfUrl: {
+      type: String,
+      default: '',
+      trim: true,
+      maxlength: 2000,
+      validate: {
+        validator(value) {
+          if (!value) return true;
+          try {
+            parseExternalPdfUrl(value);
+            return true;
+          } catch {
+            return false;
+          }
+        },
+        message: 'PDF URL must be a valid public HTTP(S) URL.',
+      },
+    },
+    paperDisplayTitle: l10n(),
+    paperDescription: textL10n(),
+    paperCategory: l10n(),
+    paperViewButtonText: {
+      ...l10n(),
+      default: () => ({ en: 'View Question Paper', hi: 'प्रश्न पत्र देखें' }),
+    },
+    paperDownloadButtonText: {
+      ...l10n(),
+      default: () => ({ en: 'Download PDF', hi: 'PDF डाउनलोड करें' }),
+    },
     image: { type: ObjectId, ref: 'Media' },
     featuredImage: { type: ObjectId, ref: 'Media' },
     introVideo: { type: ObjectId, ref: 'Video' },

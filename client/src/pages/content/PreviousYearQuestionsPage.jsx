@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/content/badges.jsx';
 import { PdfViewerDialog } from '@/components/content/PdfViewerDialog.jsx';
 import { QuestionPaperContent, getPaperBadgeLabel } from '@/components/content/QuestionPaperContent.jsx';
+import { OfficialQuestionPapers } from '@/components/content/OfficialQuestionPapers.jsx';
 import { EmptyState } from '@/components/site/States.jsx';
 import { AcademicSessionSelector } from '@/components/site/AcademicSessionSelector.jsx';
 import { documentDownloadUrl } from '@/lib/media';
@@ -40,6 +41,7 @@ export default function PreviousYearQuestionsPage({ data, breadcrumbs }) {
     academicSessions = [],
     currentSession = '2026–27',
     papers = [],
+    officialPapers = [],
     solvedQuestions = [],
   } = data;
 
@@ -53,11 +55,12 @@ export default function PreviousYearQuestionsPage({ data, breadcrumbs }) {
     const set = new Set(
       [
         ...papers.map((p) => p.year),
+        ...officialPapers.map((p) => p.year),
         ...solvedQuestions.map((q) => q.year),
       ].filter(Boolean).map(Number)
     );
     return Array.from(set).sort((a, b) => b - a);
-  }, [papers, solvedQuestions]);
+  }, [papers, officialPapers, solvedQuestions]);
 
   const filteredPapers = papers.filter((p) => {
     if (selectedYear !== 'all' && String(p.year) !== String(selectedYear)) return false;
@@ -67,6 +70,12 @@ export default function PreviousYearQuestionsPage({ data, breadcrumbs }) {
 
   const filteredQuestions = solvedQuestions.filter((q) => {
     if (selectedYear !== 'all' && q.year && String(q.year) !== String(selectedYear)) return false;
+    return true;
+  });
+
+  const filteredOfficialPapers = officialPapers.filter((paper) => {
+    if (selectedYear !== 'all' && String(paper.year) !== String(selectedYear)) return false;
+    if (selectedBoard !== 'all' && (paper.board || 'CBSE').toLowerCase() !== selectedBoard.toLowerCase()) return false;
     return true;
   });
 
@@ -171,7 +180,7 @@ export default function PreviousYearQuestionsPage({ data, breadcrumbs }) {
           <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
             <span>
               {uiText("Showing")}{' '}
-              <strong>{filteredPapers.length + filteredQuestions.length}</strong>{' '}
+              <strong>{filteredPapers.length + filteredOfficialPapers.length + filteredQuestions.length}</strong>{' '}
               {selectedYear !== 'all' ? getPaperBadgeLabel('pyq', selectedYear) : uiText("Papers & Resources")}
             </span>
           </div>
@@ -246,8 +255,10 @@ export default function PreviousYearQuestionsPage({ data, breadcrumbs }) {
           </section>
         )}
 
+        <OfficialQuestionPapers papers={filteredOfficialPapers} heading={uiText('Previous Year Question Papers')} />
+
         {/* Empty State shown only when neither papers nor solved questions exist */}
-        {filteredPapers.length === 0 && filteredQuestions.length === 0 && (
+        {filteredPapers.length === 0 && filteredOfficialPapers.length === 0 && filteredQuestions.length === 0 && (
           <div className="rounded-2xl border border-dashed p-8 text-center bg-card/50 mb-12">
             <p className="text-sm text-muted-foreground mb-3">
               {selectedYear !== 'all'

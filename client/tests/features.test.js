@@ -58,6 +58,26 @@ test('sample paper View button opens the saved PDF preview', async () => {
  await act(async()=>root.unmount());host.remove();
 });
 
+test('official paper cards use bilingual database details and hide missing PDF links', async () => {
+ globalThis.requestAnimationFrame=()=>0;globalThis.cancelAnimationFrame=()=>{};
+ window.matchMedia=()=>({matches:true,addListener(){},removeListener(){},addEventListener(){},removeEventListener(){}});
+ const {OfficialQuestionPapers}=await vite.ssrLoadModule('/src/components/content/OfficialQuestionPapers.jsx');
+ const {setUiLanguage}=await vite.ssrLoadModule('/src/lib/uiLanguage.js');
+ setUiLanguage('en');
+ const host=document.createElement('div');document.body.append(host);const root=createRoot(host);
+ const paper={_id:'official-2026',pdfUrl:'https://example.com/official-2026.pdf',paperDisplayTitle:{en:'Official Class 10 Mathematics Paper',hi:'कक्षा 10 का आधिकारिक गणित प्रश्न पत्र'},paperDescription:{en:'English paper description',hi:'हिंदी प्रश्न पत्र विवरण'},paperCategory:{en:'CBSE Official Question Paper',hi:'सीबीएसई आधिकारिक प्रश्न पत्र'},paperViewButtonText:{en:'Open official paper',hi:'आधिकारिक प्रश्न पत्र खोलें'},paperDownloadButtonText:{en:'Save PDF',hi:'PDF सहेजें'}};
+ await act(async()=>root.render(React.createElement(OfficialQuestionPapers,{papers:[paper,{_id:'no-pdf',paperDisplayTitle:{en:'Must stay hidden'}}]})));
+ assert.match(host.textContent,/Official Class 10 Mathematics Paper/);
+ assert.match(host.textContent,/English paper description/);
+ assert.match(host.textContent,/CBSE Official Question Paper/);
+ assert.match(host.textContent,/Open official paper/);
+ assert.match(host.textContent,/Save PDF/);
+ assert.doesNotMatch(host.textContent,/Must stay hidden/);
+ const view=host.querySelector('a[href="https://example.com/official-2026.pdf"]');
+ assert.equal(view.target,'_blank');
+ await act(async()=>root.unmount());host.remove();
+});
+
 test('exercise video switches language, resets playback and never falls back to legacy or the other language', async()=>{
  const {LanguageProvider}=await vite.ssrLoadModule('/src/lib/i18n.jsx');
  const {setUiLanguage}=await vite.ssrLoadModule('/src/lib/uiLanguage.js');

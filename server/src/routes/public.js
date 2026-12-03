@@ -2,7 +2,7 @@ import express from 'express';
 import { languageResponse, requestLanguage } from '../middleware/language.js';
 import { cache } from '../lib/cache.js';
 import { asString, isObjectId } from '../lib/request.js';
-import { AdSlot, SiteSettings, ActivityLog } from '../models/index.js';
+import { AdSlot, SiteSettings, ActivityLog, ImportantQuestion } from '../models/index.js';
 import { hmac } from '../lib/crypto.js';
 import { optionalAuth, requireAuth, requirePermission } from '../middleware/auth.js';
 import { ApiError } from '../middleware/error.js';
@@ -14,6 +14,8 @@ import { previewLocation } from '../services/previewPath.js';
 import { resolvePath } from '../services/publicContent.js';
 import { search } from '../services/search.js';
 import { getSiteBootstrap } from '../services/site.js';
+import { visibleParents } from '../services/relationships.js';
+import { downloadExternalPdf } from '../services/externalPdf.js';
 
 const router = express.Router();
 router.use(async (req, res, next) => { await cache.sync(); next(); });
@@ -24,6 +26,29 @@ const PREVIEW_TYPES = new Set(['Class', 'Chapter', 'Exercise', 'Question', 'Note
 
 const isPreview = (req) => req.query.preview === '1' && Boolean(req.admin);
 const intParam = (value, fallback) => Math.max(1, Number.parseInt(value, 10) || fallback);
+router.get('/question-papers/:id/download', async (req, res) => {
+  if (!isObjectId(req.params.id)) throw new ApiError(404, 'Question paper not found');
+  const paper = await ImportantQuestion.findOne(ImportantQuestion.publicFilter({
+    _id: req.params.id,
+    pdfUrl: { $nin: ['', null] },
+  })).lean();
+  if (!paper || !await visibleParents(paper)) throw new ApiError(404, 'Question paper not found');
+
+  let pdf;
+  try {
+    pdf = await downloadExternalPdf(paper.pdfUrl);
+  } catch {
+    throw new ApiError(502, 'The PDF is currently unavailable. Please try again later.');
+  }
+  const filename = `question-paper-${Number.isFinite(paper.year) ? paper.year : paper._id}.pdf`;
+  res.set({
+    'Content-Type': 'application/pdf',
+    'Content-Disposition': `attachment; filename="${filename}"`,
+    'Cache-Control': 'private, no-store',
+    'X-Content-Type-Options': 'nosniff',
+  }).send(pdf);
+});
+
 router.get('/revision', async (req, res) => {
   const revision = await cache.wrap('public-revision', 1000, async () => {
     const latest = await ActivityLog.findOne().sort({ _id: -1 }).select('_id').lean();

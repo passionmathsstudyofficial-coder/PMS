@@ -8,8 +8,6 @@ import {
   FileCheck2,
   Calendar,
   Sparkles,
-  BookOpen,
-  Filter,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/content/badges.jsx';
@@ -17,6 +15,7 @@ import { PdfViewerDialog } from '@/components/content/PdfViewerDialog.jsx';
 import { QuestionPaperContent, getPaperBadgeLabel } from '@/components/content/QuestionPaperContent.jsx';
 import { AcademicSessionSelector } from '@/components/site/AcademicSessionSelector.jsx';
 import { documentDownloadUrl } from '@/lib/media';
+import { OfficialQuestionPapers } from '@/components/content/OfficialQuestionPapers.jsx';
 import { useL10n } from '@/lib/i18n';
 import { useTerm } from '@/lib/site';
 import { useUiLanguage } from '@/lib/useUiTranslation.jsx';
@@ -36,6 +35,7 @@ export default function SamplePapersPage({ data, breadcrumbs }) {
     academicSessions = [],
     currentSession = '2026–27',
     papers = [],
+    officialPapers = [],
     markingSchemes = [],
     questions = [],
   } = data;
@@ -50,11 +50,12 @@ export default function SamplePapersPage({ data, breadcrumbs }) {
     const set = new Set(
       [
         ...papers.map((p) => p.year),
+        ...officialPapers.map((p) => p.year),
         ...questions.map((q) => q.year),
       ].filter(Boolean).map(Number)
     );
     return Array.from(set).sort((a, b) => b - a);
-  }, [papers, questions]);
+  }, [papers, officialPapers, questions]);
 
   const openPdf = (url, title) => {
     setActivePdfUrl(url);
@@ -69,6 +70,12 @@ export default function SamplePapersPage({ data, breadcrumbs }) {
 
   const filteredQuestions = questions.filter((q) => {
     if (selectedYear !== 'all' && q.year && String(q.year) !== String(selectedYear)) return false;
+    return true;
+  });
+
+  const filteredOfficialPapers = officialPapers.filter((paper) => {
+    if (selectedYear !== 'all' && String(paper.year) !== String(selectedYear)) return false;
+    if (selectedSet !== 'all' && paper.paperSet && paper.paperSet !== selectedSet) return false;
     return true;
   });
 
@@ -177,7 +184,7 @@ export default function SamplePapersPage({ data, breadcrumbs }) {
           <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
             <span>
               {uiText("Showing")}{' '}
-              <strong>{filteredPapers.length + filteredQuestions.length}</strong>{' '}
+              <strong>{filteredPapers.length + filteredOfficialPapers.length + filteredQuestions.length}</strong>{' '}
               {selectedYear !== 'all' ? getPaperBadgeLabel('sample_paper', selectedYear) : uiText("Papers & Questions")}
             </span>
           </div>
@@ -264,6 +271,8 @@ export default function SamplePapersPage({ data, breadcrumbs }) {
             </div>
           )}
         </section>
+
+        <OfficialQuestionPapers papers={filteredOfficialPapers} />
 
         {/* Questions Section with Highlighted Question Cards & Solutions */}
         {filteredQuestions.length > 0 && (

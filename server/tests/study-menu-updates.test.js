@@ -90,6 +90,94 @@ for (const [key, resource, category, collection, bookSlug] of cases) {
   });
 }
 
+test('official question-paper details are localized, editable, and follow publication visibility', async () => {
+  const paper = await create('important-questions', {
+    title: { en: 'Question solutions', hi: 'प्रश्न समाधान' },
+    text: { en: '<p>Question content</p>' },
+    class: cls._id,
+    subject: subject._id,
+    category: 'sample_paper',
+    academicSession: '2026-27',
+    year: 2026,
+    pdfUrl: 'https://example.com/original-paper.pdf',
+    paperDisplayTitle: { en: 'Official Class 10 Mathematics Paper', hi: 'कक्षा 10 का आधिकारिक गणित प्रश्न पत्र' },
+    paperDescription: { en: 'Original English description', hi: 'मूल हिंदी विवरण' },
+    paperCategory: { en: 'CBSE Official Question Paper', hi: 'सीबीएसई आधिकारिक प्रश्न पत्र' },
+    paperViewButtonText: { en: 'View Paper', hi: 'प्रश्न पत्र देखें' },
+    paperDownloadButtonText: { en: 'Download Paper', hi: 'प्रश्न पत्र डाउनलोड करें' },
+    status: 'draft',
+  });
+  const pagePath = '/study-materials/cbse-sample-papers/class-10';
+  const visiblePapers = async (lang = 'en') => {
+    const response = await request(app).get('/api/public/resolve').query({
+      path: pagePath, session: '2026-27', lang,
+    }).expect(200);
+    return response.body.data.officialPapers;
+  };
+
+  assert.equal((await visiblePapers()).some(item => item._id === paper._id), false);
+  await request(app).get(`/api/public/question-papers/${paper._id}/download`).expect(404);
+  await owner.patch(`/api/important-questions/${paper._id}/status`).send({ status: 'published' }).expect(200);
+  let visible = (await visiblePapers()).find(item => item._id === paper._id);
+  assert.equal(visible.paperDisplayTitle.en, 'Official Class 10 Mathematics Paper');
+  assert.equal(visible.paperDescription.en, 'Original English description');
+  assert.equal(visible.paperCategory.en, 'CBSE Official Question Paper');
+  assert.equal(visible.pdfUrl, 'https://example.com/original-paper.pdf');
+  assert.equal(visible.paperViewButtonText.en, 'View Paper');
+  assert.equal(visible.paperDownloadButtonText.en, 'Download Paper');
+  await request(app).get(`/api/public/question-papers/${paper._id}/download`).expect(502);
+
+  await owner.patch(`/api/important-questions/${paper._id}`).send({
+    pdfUrl: 'https://example.com/updated-paper.pdf',
+    paperDisplayTitle: { en: 'Updated paper', hi: 'प्रश्न पत्र संशोधित' },
+    paperDescription: { en: 'Updated English description', hi: 'संशोधित हिंदी विवरण' },
+    paperCategory: { en: 'Previous Year Paper', hi: 'पिछले वर्ष का प्रश्न पत्र' },
+    paperViewButtonText: { en: 'Open paper', hi: 'प्रश्न पत्र खोलें' },
+    paperDownloadButtonText: { en: 'Save PDF', hi: 'PDF सहेजें' },
+  }).expect(200);
+  visible = (await visiblePapers()).find(item => item._id === paper._id);
+  assert.equal(visible._id, paper._id, 'Editing must update the original record');
+  assert.equal(visible.pdfUrl, 'https://example.com/updated-paper.pdf');
+  assert.equal(visible.paperDisplayTitle.en, 'Updated paper');
+  assert.equal(visible.paperDescription.en, 'Updated English description');
+  const hindi = (await visiblePapers('hi')).find(item => item._id === paper._id);
+  assert.equal(hindi.paperDisplayTitle.hi, 'प्रश्न पत्र संशोधित');
+  assert.equal(hindi.paperDescription.hi, 'संशोधित हिंदी विवरण');
+  assert.equal(hindi.paperViewButtonText.hi, 'प्रश्न पत्र खोलें');
+
+  await owner.patch(`/api/important-questions/${paper._id}/status`).send({ status: 'draft' }).expect(200);
+  assert.equal((await visiblePapers()).some(item => item._id === paper._id), false);
+  await owner.patch(`/api/important-questions/${paper._id}/status`).send({ status: 'published' }).expect(200);
+  await owner.del(`/api/important-questions/${paper._id}`).expect(200);
+  assert.equal((await visiblePapers()).some(item => item._id === paper._id), false);
+
+  const invalid = await owner.post('/api/important-questions').send({
+    title: { en: 'Invalid PDF URL' },
+    class: cls._id,
+    subject: subject._id,
+    category: 'sample_paper',
+    pdfUrl: 'javascript:alert(1)',
+    status: 'draft',
+  });
+  assert.equal(invalid.status, 400, JSON.stringify(invalid.body));
+
+  const pyq = await create('important-questions', {
+    title: { en: 'Previous-year paper solutions' },
+    text: { en: '<p>Board paper solution</p>' },
+    class: cls._id,
+    subject: subject._id,
+    category: 'pyq',
+    academicSession: '2026-27',
+    year: 2026,
+    pdfUrl: 'https://example.com/previous-year-paper.pdf',
+    paperDisplayTitle: { en: 'Class 10 Previous Year Paper' },
+    status: 'published',
+  });
+  const pyqPage = await read('/study-materials/previous-year-questions/class-10');
+  assert.equal(pyqPage.body.data.officialPapers.some(item => item._id === pyq._id), true);
+  assert.equal(pyqPage.body.data.officialPapers.find(item => item._id === pyq._id).paperDisplayTitle.en, 'Class 10 Previous Year Paper');
+});
+
 test('missing reference books never return unrelated NCERT chapters or notes', async () => {
   const chapter = await create('chapters', { class: cls._id, subject: subject._id, number: 1, title: { en: 'NCERT only' }, status: 'published' });
   const res = await read('/notes/ml-aggarwal-formulas-notes/class-10');

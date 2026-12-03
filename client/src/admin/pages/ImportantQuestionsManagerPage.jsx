@@ -104,6 +104,11 @@ export default function ImportantQuestionsManagerPage({ fixedCategory }) {
     difficulty: 'medium',
     board: 'CBSE',
     pdfUrl: '',
+    paperDisplayTitle: { en: '', hi: '' },
+    paperDescription: { en: '', hi: '' },
+    paperCategory: { en: '', hi: '' },
+    paperViewButtonText: { en: 'View Question Paper', hi: 'प्रश्न पत्र देखें' },
+    paperDownloadButtonText: { en: 'Download PDF', hi: 'PDF डाउनलोड करें' },
     status: 'published',
     extractedQuestions: [],
   });
@@ -195,6 +200,11 @@ export default function ImportantQuestionsManagerPage({ fixedCategory }) {
       difficulty: 'medium',
       board: 'CBSE',
       pdfUrl: '',
+      paperDisplayTitle: { en: '', hi: '' },
+      paperDescription: { en: '', hi: '' },
+      paperCategory: { en: '', hi: '' },
+      paperViewButtonText: { en: 'View Question Paper', hi: 'प्रश्न पत्र देखें' },
+      paperDownloadButtonText: { en: 'Download PDF', hi: 'PDF डाउनलोड करें' },
       status: 'published',
       extractedQuestions: [],
     });
@@ -225,6 +235,11 @@ export default function ImportantQuestionsManagerPage({ fixedCategory }) {
       difficulty: q.difficulty || 'medium',
       board: q.board || 'CBSE',
       pdfUrl: q.pdfUrl || '',
+      paperDisplayTitle: q.paperDisplayTitle || { en: '', hi: '' },
+      paperDescription: q.paperDescription || { en: '', hi: '' },
+      paperCategory: q.paperCategory || { en: '', hi: '' },
+      paperViewButtonText: q.paperViewButtonText || { en: 'View Question Paper', hi: 'प्रश्न पत्र देखें' },
+      paperDownloadButtonText: q.paperDownloadButtonText || { en: 'Download PDF', hi: 'PDF डाउनलोड करें' },
       status: q.status || 'published',
       extractedQuestions: existingExtracted,
     });
@@ -353,6 +368,11 @@ export default function ImportantQuestionsManagerPage({ fixedCategory }) {
         difficulty: form.difficulty || 'medium',
         board: form.board || 'CBSE',
         pdfUrl: form.pdfUrl || '',
+        paperDisplayTitle: form.paperDisplayTitle,
+        paperDescription: form.paperDescription,
+        paperCategory: form.paperCategory,
+        paperViewButtonText: form.paperViewButtonText,
+        paperDownloadButtonText: form.paperDownloadButtonText,
         status: form.status || 'published',
         extractedQuestions: finalExtracted,
       };
@@ -631,7 +651,7 @@ export default function ImportantQuestionsManagerPage({ fixedCategory }) {
             {/* Modal Form */}
             <form onSubmit={handleSave} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
               {/* Top Meta Grid */}
-              <div className="grid grid-cols-1 sm:grid-cols-5 gap-3 p-4 rounded-xl border bg-muted/15">
+              <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-3 p-4 rounded-xl border bg-muted/15">
                 <div>
                   <label className="text-xs font-bold block mb-1 text-foreground">{uiText("Class")}</label>
                   <select
@@ -701,6 +721,19 @@ export default function ImportantQuestionsManagerPage({ fixedCategory }) {
                     className="w-full rounded-xl border border-border bg-background px-3 py-2 text-xs font-bold"
                   />
                 </div>
+
+                <div>
+                  <label className="text-xs font-bold block mb-1 text-foreground">{uiText("Publication Status")}</label>
+                  <select
+                    value={form.status}
+                    onChange={(e) => setForm({ ...form, status: e.target.value })}
+                    className="w-full rounded-xl border border-border bg-background px-3 py-2 text-xs font-bold cursor-pointer"
+                  >
+                    <option value="draft">{uiText("Draft")}</option>
+                    <option value="published">{uiText("Published")}</option>
+                    <option value="archived">{uiText("Archived")}</option>
+                  </select>
+                </div>
               </div>
 
               {/* Dynamic / Custom Title */}
@@ -737,6 +770,41 @@ export default function ImportantQuestionsManagerPage({ fixedCategory }) {
                   placeholder="https://.../cbse-class-10-maths-paper-2026.pdf"
                   className="w-full rounded-xl border border-border bg-background px-3 py-2 text-xs"
                 />
+              </div>
+
+              <div className="space-y-3 rounded-xl border border-border/80 bg-muted/10 p-4">
+                <L10nField
+                  label={uiText("Paper Display Title")}
+                  value={form.paperDisplayTitle}
+                  onChange={(paperDisplayTitle) => setForm({ ...form, paperDisplayTitle })}
+                  placeholder={uiText("CBSE Class 10 Mathematics Official Question Paper")}
+                />
+                <L10nField
+                  label={uiText("Paper Description")}
+                  value={form.paperDescription}
+                  onChange={(paperDescription) => setForm({ ...form, paperDescription })}
+                  multiline
+                  rows={3}
+                  placeholder={uiText("Describe this question paper for students")}
+                />
+                <L10nField
+                  label={uiText("Paper Category / Label (optional)")}
+                  value={form.paperCategory}
+                  onChange={(paperCategory) => setForm({ ...form, paperCategory })}
+                  placeholder={uiText("CBSE Official Question Paper")}
+                />
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <L10nField
+                    label={uiText("View Question Paper Button Text")}
+                    value={form.paperViewButtonText}
+                    onChange={(paperViewButtonText) => setForm({ ...form, paperViewButtonText })}
+                  />
+                  <L10nField
+                    label={uiText("Download PDF Button Text")}
+                    value={form.paperDownloadButtonText}
+                    onChange={(paperDownloadButtonText) => setForm({ ...form, paperDownloadButtonText })}
+                  />
+                </div>
               </div>
 
               {/* The Single Rich-Text Blog CMS Editor for Questions and Answers Together */}
@@ -911,7 +979,15 @@ export default function ImportantQuestionsManagerPage({ fixedCategory }) {
                     disabled={saving}
                     className="font-bold bg-brand text-white hover:bg-brand/90 cursor-pointer"
                   >
-                    {saving ? uiText("Saving...") : editingId ? uiText("Update Paper") : uiText("Publish Question Paper")}
+                    {saving
+                      ? uiText("Saving...")
+                      : form.status === 'draft'
+                        ? uiText("Save Draft")
+                        : form.status === 'archived'
+                          ? uiText("Archive Paper")
+                          : editingId
+                            ? uiText("Update Paper")
+                            : uiText("Publish Question Paper")}
                   </Button>
                 </div>
               </div>
