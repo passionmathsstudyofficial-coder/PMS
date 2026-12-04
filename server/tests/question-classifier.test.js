@@ -386,3 +386,27 @@ test('9. End-to-end API create, server auto-classification, manual override upda
   assert.equal(editContentRes.body.extractedQuestions[2].marks, 2);
   assert.equal(editContentRes.body.extractedQuestions[2].questionType, 'vsa');
 });
+
+test('10. Hindi solution headers (प्रश्न 1 का हल / प्र. 2 का उत्तर) attach to parent question and never split as separate questions', () => {
+  const hiHtml = [
+    '<h2>प्रश्न 1 [6 अंक]</h2>',
+    '<p>$x^2 - 5x + 6 = 0$ के मूल ज्ञात कीजिए।</p>',
+    '<h3>प्रश्न 1 का हल</h3>',
+    '<p>गुणनखंड करने पर $(x-2)(x-3)=0$ प्राप्त होता है।</p>',
+    '<h2>प्रश्न 2 [3 अंक]</h2>',
+    '<p>सिद्ध कीजिए कि $\\sqrt{2}$ एक अपरिमेय संख्या है।</p>',
+    '<h3>प्र. 2 का उत्तर</h3>',
+    '<p>मान लीजिए $\\sqrt{2} = \\frac{p}{q}$ है।</p>',
+  ].join('');
+
+  const items = parseAndClassifyQuestions(hiHtml);
+  assert.equal(items.length, 2);
+  assert.equal(items[0].questionNumber, '1');
+  assert.equal(items[0].marks, 6);
+  assert.equal(items[0].questionType, 'long');
+  assert.match(items[0].solutionHtml, /प्रश्न 1 का हल/);
+  assert.equal(items[1].questionNumber, '2');
+  assert.equal(items[1].marks, 3);
+  assert.equal(items[1].questionType, 'short');
+  assert.match(items[1].solutionHtml, /प्र\. 2 का उत्तर/);
+});

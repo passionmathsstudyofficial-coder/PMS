@@ -2348,7 +2348,7 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
                             </button>
                           )}
                           <Link
-                            to={`/reference-solutions/${selectedBook?.slug}/class-${num}`}
+                            to={isNcert ? `/class-${num}/maths` : `/reference-solutions/${selectedBook?.slug}/class-${num}`}
                             target="_blank"
                             className="p-1 hover:text-brand cursor-pointer text-muted-foreground"
                             title={uiText('View Public Student Page')}
@@ -3097,7 +3097,15 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
                             <Edit2 className="size-3.5" />
                           </Link>
                           <Link
-                            to={`/reference-solutions/${selectedBook?.slug}/class-${selectedClass?.number}/${selectedChapter?.slug}/${ex.slug}`}
+                            to={ex.url || (() => {
+                              const vol = selectedChapter?.volume && typeof selectedChapter.volume === 'object' ? selectedChapter.volume : volumes.find((v) => String(v._id) === String(selectedChapter?.volume));
+                              const pt = selectedChapter?.part?.number != null ? selectedChapter.part : parts.find((p) => String(p._id) === String(selectedChapter?.part?._id || selectedChapter?.part));
+                              const scopeSlug = pt?.slug || vol?.slug;
+                              const chBase = selectedChapter?.url || (isNcert
+                                ? (scopeSlug ? `/class-${selectedClass?.number}/maths/${scopeSlug}/${selectedChapter?.slug}` : `/class-${selectedClass?.number}/maths/${selectedChapter?.slug}`)
+                                : (scopeSlug ? `/reference-solutions/${selectedBook?.slug}/class-${selectedClass?.number}/${scopeSlug}/${selectedChapter?.slug}` : `/reference-solutions/${selectedBook?.slug}/class-${selectedClass?.number}/${selectedChapter?.slug}`));
+                              return `${chBase}/${ex.slug}`;
+                            })()}
                             target="_blank"
                             className="p-1 hover:text-brand cursor-pointer text-muted-foreground"
                             title={uiText('View Public Exercise Page')}

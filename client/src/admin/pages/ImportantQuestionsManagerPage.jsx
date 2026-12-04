@@ -433,12 +433,25 @@ export default function ImportantQuestionsManagerPage({ fixedCategory }) {
     try {
       const payload = buildPaperPayload(mathSubId);
 
+      const savedStatus = payload.status || 'published';
       if (editingId) {
         await patch(`/content/important-questions/${editingId}`, payload);
-        toast.success(uiText('Question paper updated successfully'));
+        toast.success(
+          savedStatus === 'draft'
+            ? uiText('Draft saved successfully')
+            : savedStatus === 'archived'
+            ? uiText('Paper archived successfully')
+            : uiText('Question paper updated successfully')
+        );
       } else {
         await post('/content/important-questions', payload);
-        toast.success(uiText('Question paper published successfully'));
+        toast.success(
+          savedStatus === 'draft'
+            ? uiText('Draft saved successfully')
+            : savedStatus === 'archived'
+            ? uiText('Paper archived successfully')
+            : uiText('Question paper published successfully')
+        );
       }
 
       setModalOpen(false);
@@ -492,7 +505,17 @@ export default function ImportantQuestionsManagerPage({ fixedCategory }) {
           <Star className="size-4 text-brand" />
           <span className="text-xs font-bold text-foreground">{uiText("Category:")}</span>
           <div className="flex flex-wrap gap-1">
-            {Object.entries(CATEGORY_NAMES).map(([key, label]) => (
+            {Object.entries(CATEGORY_NAMES).map(([key, label]) => {
+              const shortLabel = key === 'pyq'
+                ? uiText('PYQ')
+                : key === 'sample-papers'
+                ? uiText('Sample Papers')
+                : key === 'extra-questions'
+                ? uiText('Extra Questions')
+                : key === 'vvi'
+                ? uiText('VVI')
+                : uiText('Syllabus');
+              return (
               <Link
                 key={key}
                 to={adminUrl(`important-questions/${key}`)}
@@ -503,9 +526,10 @@ export default function ImportantQuestionsManagerPage({ fixedCategory }) {
                     : 'border border-border bg-background text-foreground hover:bg-muted'
                 )}
               >
-                {label.split(' ')[0]}
+                {shortLabel}
               </Link>
-            ))}
+              );
+            })}
           </div>
         </div>
 

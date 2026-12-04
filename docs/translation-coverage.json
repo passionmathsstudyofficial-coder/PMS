@@ -216,7 +216,7 @@
     },
     {
       "file": "client/src/admin/pages/ImportantQuestionsManagerPage.jsx",
-      "line": 848,
+      "line": 872,
       "text": "https://.../cbse-class-10-maths-paper-2026.pdf",
       "reason": "Literal URL, path, or account handle"
     },
@@ -276,13 +276,13 @@
     },
     {
       "file": "client/src/admin/pages/ReferenceBookManagerPage.jsx",
-      "line": 4533,
+      "line": 4541,
       "text": "part-1",
       "reason": "Literal URL or route pattern; must remain unchanged in either language"
     },
     {
       "file": "client/src/admin/pages/ReferenceBookManagerPage.jsx",
-      "line": 4699,
+      "line": 4707,
       "text": "volume-1",
       "reason": "Literal URL or route pattern; must remain unchanged in either language"
     },
@@ -729,7 +729,7 @@
     "backlog": 143,
     "backlogTranslated": 127,
     "backlogIntentional": 16,
-    "applicationEntries": 2262,
+    "applicationEntries": 2274,
     "remainingEntries": 127,
     "legacyEntries": 537,
     "unresolved": 0,

@@ -48,12 +48,12 @@ const VALID_POST_NUM_RE =
 // Numeric-only HTML headings like <h3>1. Prove...</h3> used only as fallback when no explicit Question headings exist
 const FALLBACK_NUMBERED_HEADING_RE = /^(\d{1,3})\s*[.)]\s+\S/;
 
-// Solution headings (checked BEFORE Question headers so "Solution to Question 1" is never misclassified)
+// Solution headings (checked BEFORE Question headers so "Solution to Question 1" and "प्रश्न 1 का हल" are never misclassified)
 const SOLUTION_HEADER_RE =
-  /^(?:(?:detailed|step[-\s]*by[-\s]*step|complete)\s+)?(?:solutions?(?:\s+(?:to|for|of)\s+(?:question|ques\.?|que\.?|q\.?|प्रश्न|प्र\.?|problem)\s*(?:no\.?\s*)?\d*[a-z]?|\s+\d+[a-z]?|\s*[:.\-–—]*$|\s*[:\-–—])|(?:answers?|ans\.?|marking\s+scheme)(?:\s+(?:to|for|of)\s+(?:question|ques\.?|que\.?|q\.?|प्रश्न|प्र\.?|problem)\s*(?:no\.?\s*)?\d*[a-z]?|\s+\d+[a-z]?|\s*[:.\-–—]+|\s*$)|(?:हल|उत्तर|स्पष्टीकरण)\s*(?:(?:प्रश्न|प्र\.?)?\s*\d*[a-z]?)?\s*[:.\-–—]*$|(?:हल|उत्तर|स्पष्टीकरण)\s*[:\-–—])/i;
+  /^(?:(?:detailed|step[-\s]*by[-\s]*step|complete)\s+)?(?:solutions?(?:\s+(?:to|for|of)\s+(?:question|ques\.?|que\.?|q\.?|प्रश्न|प्र\.?|problem)\s*(?:no\.?\s*)?\d*[a-z]?|\s+\d+[a-z]?|\s*[:.\-–—]*$|\s*[:\-–—])|(?:answers?|ans\.?|marking\s+scheme)(?:\s+(?:to|for|of)\s+(?:question|ques\.?|que\.?|q\.?|प्रश्न|प्र\.?|problem)\s*(?:no\.?\s*)?\d*[a-z]?|\s+\d+[a-z]?|\s*[:.\-–—]+|\s*$)|(?:(?:प्रश्न|प्र\.?)\s*(?:संख्या\s*)?[-.:]?\s*\d+[a-z]?\s*(?:का|के|की)\s+)?(?:विस्तृत\s+|चरणबद्ध\s+|संपूर्ण\s+)?(?:हल|उत्तर|स्पष्टीकरण|व्याख्या)\s*(?:(?:प्रश्न|प्र\.?)?\s*\d*[a-z]?)?\s*[:.\-–—]*$|(?:हल|उत्तर|स्पष्टीकरण|व्याख्या)\s*[:\-–—])/i;
 
 const INLINE_SOLUTION_PREFIX_RE =
-  /^((?:(?:detailed|step[-\s]*by[-\s]*step|complete)\s+)?(?:solutions?|answers?|ans\.?|marking\s+scheme|हल|उत्तर|स्पष्टीकरण)(?:\s+(?:to|for|of)\s+(?:question|ques\.?|que\.?|q\.?|प्रश्न|प्र\.?|problem)\s*(?:no\.?\s*)?\d*[a-z]?|\s+\d+[a-z]?)?\s*[:\-–—])\s*(.+)$/i;
+  /^((?:(?:detailed|step[-\s]*by[-\s]*step|complete)\s+)?(?:(?:प्रश्न|प्र\.?)\s*(?:संख्या\s*)?[-.:]?\s*\d+[a-z]?\s*(?:का|के|की)\s+)?(?:solutions?|answers?|ans\.?|marking\s+scheme|हल|उत्तर|स्पष्टीकरण|व्याख्या)(?:\s+(?:to|for|of)\s+(?:question|ques\.?|que\.?|q\.?|प्रश्न|प्र\.?|problem)\s*(?:no\.?\s*)?\d*[a-z]?|\s+\d+[a-z]?)?\s*[:\-–—])\s*(.+)$/i;
 
 const SECTION_DIVIDER_RE =
   /^(?:section|खंड|भाग)\s+[a-z0-9]{1,3}(?:\b.*)?$/i;
@@ -665,7 +665,7 @@ function isSolutionBlock(block) {
 
   // Inline form like "Solution to Question 1: Step 1..." inside a single paragraph
   const inlineMatch = text.match(INLINE_SOLUTION_PREFIX_RE);
-  if (inlineMatch && (mdLevel || isStrongOnlyBlock(block) || /^solution/i.test(inlineMatch[1]))) {
+  if (inlineMatch && (mdLevel || isStrongOnlyBlock(block) || /^(?:solution|प्रश्न|प्र\.?|हल|उत्तर)/i.test(inlineMatch[1]))) {
     return { inlineBodyHtml: block.html, cleanText: inlineMatch[1] };
   }
 

@@ -4,7 +4,8 @@ import { RichContent } from '@/components/content/RichContent.jsx';
 import { SolutionRenderer } from '@/components/content/SolutionRenderer.jsx';
 import { StudyArticleContent } from '@/components/content/StudyArticleContent.jsx';
 import { Figure } from '@/components/content/Figure.jsx';
-import { uiText } from '@/lib/uiLanguage.js';
+import { uiTemplate, uiText } from '@/lib/uiLanguage.js';
+import { useUiLanguage } from '@/lib/useUiTranslation.jsx';
 import { useL10n } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import {
@@ -32,7 +33,7 @@ export function getPaperBadgeLabel(pageType, year, board = 'CBSE', customLabel) 
     normType === 'previousyearquestions' ||
     normType === 'previousyearpaper'
   ) {
-    return yearStr ? `${boardPrefix} PYQ ${yearStr}` : `${boardPrefix} PYQ`;
+    return yearStr ? uiTemplate`${boardPrefix} PYQ ${yearStr}` : uiTemplate`${boardPrefix} PYQ`;
   }
 
   // Sample Papers -> CBSE Sample Paper {year}
@@ -41,12 +42,12 @@ export function getPaperBadgeLabel(pageType, year, board = 'CBSE', customLabel) 
     normType === 'samplepapers' ||
     normType === 'cbsesamplepapers'
   ) {
-    return yearStr ? `${boardPrefix} Sample Paper ${yearStr}` : `${boardPrefix} Sample Paper`;
+    return yearStr ? uiTemplate`${boardPrefix} Sample Paper ${yearStr}` : uiTemplate`${boardPrefix} Sample Paper`;
   }
 
   // Extra Questions -> CBSE Extra Questions {year}
   if (normType === 'extraquestions' || normType === 'cbseextraquestions') {
-    return yearStr ? `${boardPrefix} Extra Questions ${yearStr}` : `${boardPrefix} Extra Questions`;
+    return yearStr ? uiTemplate`${boardPrefix} Extra Questions ${yearStr}` : uiTemplate`${boardPrefix} Extra Questions`;
   }
 
   // VVI / Important Questions -> CBSE Important Questions {year} or CBSE Board Special
@@ -56,7 +57,7 @@ export function getPaperBadgeLabel(pageType, year, board = 'CBSE', customLabel) 
     normType === 'important' ||
     normType === 'importantquestions'
   ) {
-    return yearStr ? `${boardPrefix} Important Questions ${yearStr}` : `${boardPrefix} Board Special`;
+    return yearStr ? uiTemplate`${boardPrefix} Important Questions ${yearStr}` : uiTemplate`${boardPrefix} Board Special`;
   }
 
   // Default fallback
@@ -91,6 +92,7 @@ export function QuestionItemCard({
   pageType = 'pyq',
   paperLabel,
 }) {
+  useUiLanguage();
   const t = useL10n();
   const badgeLabel = getPaperBadgeLabel(pageType, year, board, paperLabel);
   const typeBadge = questionType ? getQuestionTypeBadge(questionType, marks) : null;
@@ -107,7 +109,7 @@ export function QuestionItemCard({
           )}
           {typeBadge && (
             <span className={cn('inline-flex items-center rounded-lg px-2.5 py-0.5 text-[11px] font-bold border shadow-2xs', typeBadge.color)}>
-              {typeBadge.label}
+              {uiText(typeBadge.label)}
             </span>
           )}
           {paperSet && (
@@ -125,7 +127,7 @@ export function QuestionItemCard({
         <div className="flex items-center gap-3 ml-auto text-xs">
           {marks ? (
             <span className="font-bold text-amber-700 dark:text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-md">
-              {marks} {uiText("Marks")}
+              {marks} {Number(marks) === 1 ? uiText("Mark") : uiText("Marks")}
             </span>
           ) : null}
           {chapter && (

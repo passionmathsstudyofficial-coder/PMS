@@ -6011,5 +6011,17 @@ export const application = {
   "Page navigation": {"en":"Page navigation","hi":"पृष्ठ नेविगेशन"},
   "Page {v0} of {v1}": {"en":"Page {v0} of {v1}","hi":"पृष्ठ {v0} / {v1}"},
   "Study materials": {"en":"Study materials","hi":"अध्ययन सामग्री"},
-  "Other Chapters": {"en":"Other Chapters","hi":"अन्य अध्याय"}
+  "Other Chapters": {"en":"Other Chapters","hi":"अन्य अध्याय"},
+  "Question Statement": {"en":"Question Statement","hi":"प्रश्न कथन"},
+  "Draft saved successfully": {"en":"Draft saved successfully","hi":"ड्राफ्ट सफलतापूर्वक सहेजा गया"},
+  "Paper archived successfully": {"en":"Paper archived successfully","hi":"प्रश्नपत्र सफलतापूर्वक संग्रहीत किया गया"},
+  "Sample Papers": {"en":"Sample Papers","hi":"सैंपल पेपर्स"},
+  "{v0} PYQ {v1}": {"en":"{v0} PYQ {v1}","hi":"{v0} PYQ {v1}"},
+  "{v0} PYQ": {"en":"{v0} PYQ","hi":"{v0} PYQ"},
+  "{v0} Sample Paper {v1}": {"en":"{v0} Sample Paper {v1}","hi":"{v0} सैंपल पेपर {v1}"},
+  "{v0} Sample Paper": {"en":"{v0} Sample Paper","hi":"{v0} सैंपल पेपर"},
+  "{v0} Extra Questions {v1}": {"en":"{v0} Extra Questions {v1}","hi":"{v0} अतिरिक्त प्रश्न {v1}"},
+  "{v0} Extra Questions": {"en":"{v0} Extra Questions","hi":"{v0} अतिरिक्त प्रश्न"},
+  "{v0} Important Questions {v1}": {"en":"{v0} Important Questions {v1}","hi":"{v0} महत्वपूर्ण प्रश्न {v1}"},
+  "{v0} Board Special": {"en":"{v0} Board Special","hi":"{v0} बोर्ड विशेष"}
 };
