@@ -27,13 +27,15 @@ import { stripTags } from '../lib/format.js';
 import { refId, useResourceItem, useResourceList } from '../lib/resources.js';
 import { EditorGate, useEditorForm } from '../lib/useEditorForm.jsx';
 import { DIFFICULTY_OPTIONS } from './QuestionsPage.jsx';
+import { QuestionClassificationPanel } from '../components/QuestionClassificationPanel.jsx';
+import { classifyBilingualQuestionPaper } from '@/lib/questionClassifier.js';
 
 export const IQ_QUESTION_TYPES = [
   { value: 'short_answer', get label() { return uiText("Short answer (लघु उत्तरीय)"); } },
   { value: 'long_answer', get label() { return uiText("Long answer (दीर्घ उत्तरीय)"); } },
   { value: 'mcq', get label() { return uiText("Multiple Choice (MCQ)"); } },
-  { value: 'true_false', label: 'True / false' },
-  { value: 'fill_blank', label: 'Fill in the blanks' },
+  { value: 'true_false', get label() { return uiText("True / false"); } },
+  { value: 'fill_blank', get label() { return uiText("Fill in the blanks"); } },
   { value: 'numerical', get label() { return uiText("Numerical Problem (संख्यात्मक प्रश्न)"); } },
   { value: 'case_based', get label() { return uiText("Case-Based / Case Study"); } },
   { value: 'assertion_reason', get label() { return uiText("Assertion and Reason"); } },
@@ -137,8 +139,22 @@ export function NoteEditor({ id, studyBasePath, studyCategory }) {
   useDefaultSubject(editor, Boolean(studyBasePath));
   const [previewOpen, setPreviewOpen] = useState(false);
   const { form, setField } = editor;
-  const { classSlug, subjectSlug } = useScopeSlugs(form);
-  const path = studyBasePath && !editor.isNew ? `/notes-formulas/note/${id}` : classSlug && subjectSlug && form?.slug ? `/${classSlug}/${subjectSlug}/notes/${form.slug}` : null;
+  const { classSlug, classNumber, subjectSlug } = useScopeSlugs(form);
+  const NOTE_SECTION_SLUGS = {
+    formula_sheet: 'maths-formula-sheets',
+    rs_aggarwal_notes: 'rs-aggarwal-formulas-notes',
+    rd_sharma_notes: 'rd-sharma-formulas-notes',
+    kc_sinha_notes: 'kc-sinha-formulas-notes',
+    ml_aggarwal_notes: 'ml-aggarwal-formulas-notes',
+    vvi_short_notes: 'vvi-questions-short-notes',
+  };
+  const path = studyBasePath && !editor.isNew
+    ? `/notes-formulas/note/${id}`
+    : !studyBasePath && NOTE_SECTION_SLUGS[form?.category] && classNumber
+      ? `/notes/${NOTE_SECTION_SLUGS[form.category]}/class-${classNumber}`
+      : classSlug && subjectSlug && form?.slug
+        ? `/${classSlug}/${subjectSlug}/notes/${form.slug}`
+        : null;
 
   return (
     <EditorGate editor={editor}>
@@ -214,7 +230,7 @@ export function NoteEditor({ id, studyBasePath, studyCategory }) {
                   ]}
                 />
                 </>}
-                {studyBasePath && <NumberField label="Display order" value={form.sortOrder ?? 0} onChange={v => setField('sortOrder', v)} />}
+                {studyBasePath && <NumberField label={uiText("Display order")} value={form.sortOrder ?? 0} onChange={v => setField('sortOrder', v)} />}
                 <div className="sm:col-span-2">
                   <SlugField value={form.slug} onChange={(v) => setField('slug', v)} suggestion={form.title?.en} prefix={classSlug ? `/${classSlug}/${subjectSlug || 'maths'}/notes/` : undefined} />
                 </div>
@@ -349,7 +365,7 @@ export function ImportantQuestionEditor({ id, studyBasePath }) {
       class: studyBasePath ? null : params.get('class') || null,
       chapter: studyBasePath ? null : params.get('chapter') || null,
       book: studyBasePath ? null : params.get('book') || null,
-      category: ({ 'sample-papers': 'sample_paper', 'extra-questions': 'sample_paper' })[params.get('category')] || params.get('category') || IQ_DEFAULTS.category,
+      category: ({ 'sample-papers': 'sample_paper', 'extra-questions': 'extra_questions' })[params.get('category')] || params.get('category') || IQ_DEFAULTS.category,
       academicSession: params.get('session') || IQ_DEFAULTS.academicSession,
       year: params.get('year') ? Number(params.get('year')) : IQ_DEFAULTS.year,
     },
@@ -359,7 +375,56 @@ export function ImportantQuestionEditor({ id, studyBasePath }) {
   const [previewOpen, setPreviewOpen] = useState(false);
   const { form, setField } = editor;
   const { classSlug, subjectSlug, classNumber } = useScopeSlugs(form);
-  const path = studyBasePath && !editor.isNew ? `/${studyBasePath.includes('notes-formulas') ? 'notes-formulas/note' : 'important-questions/question'}/${id}` : classSlug && subjectSlug ? `/${classSlug}/${subjectSlug}/important-questions${form?.slug ? `#${form.slug}` : ''}` : null;
+  const STUDY_MAT_SLUGS = {
+    pyq: 'previous-year-questions',
+    sample_paper: 'cbse-sample-papers',
+    extra_questions: 'cbse-extra-questions',
+    vvi: 'vvi-questions',
+  };
+  const path = studyBasePath && !editor.isNew
+    ? `/${studyBasePath.includes('notes-formulas') ? 'notes-formulas/note' : 'important-questions/question'}/${id}`
+    : !studyBasePath && STUDY_MAT_SLUGS[form?.category] && classNumber
+      ? `/study-materials/${STUDY_MAT_SLUGS[form.category]}/class-${classNumber}`
+      : classSlug && subjectSlug
+        ? `/${classSlug}/${subjectSlug}/important-questions${form?.slug ? `#${form.slug}` : ''}`
+        : null;
+
+  const isBlogPaperCategory = ['pyq', 'sample_paper', 'extra_questions'].includes(form?.category);
+  const handlePaperContentChange = (v) => {
+    editor.setForm((current) => ({
+      ...current,
+      content: v,
+      text: v,
+      extractedQuestions: classifyBilingualQuestionPaper(v, current.extractedQuestions || [], {
+        marks: current.marks,
+        questionType: current.questionType,
+      }),
+    }));
+  };
+  const handleReprocessPaper = () => {
+    const src = form?.content?.en || form?.content?.hi ? form.content : form?.text;
+    const classified = classifyBilingualQuestionPaper(src, form?.extractedQuestions || [], {
+      marks: form?.marks,
+      questionType: form?.questionType,
+    });
+    setField('extractedQuestions', classified);
+    toast.success(uiText(`Classified ${classified.length} question(s) successfully`));
+  };
+  const handleUpdateExtractedItem = (idx, patch) => {
+    editor.setForm((current) => {
+      const updated = [...(current.extractedQuestions || [])];
+      if (updated[idx]) {
+        updated[idx] = {
+          ...updated[idx],
+          ...patch,
+          manualMarks: patch.marks !== undefined ? true : Boolean(updated[idx].manualMarks),
+          manualType: patch.questionType !== undefined ? true : Boolean(updated[idx].manualType),
+          confidence: 'manual',
+        };
+      }
+      return { ...current, extractedQuestions: updated };
+    });
+  };
 
   return (
     <EditorGate editor={editor}>
@@ -427,6 +492,7 @@ export function ImportantQuestionEditor({ id, studyBasePath }) {
                   options={[
                     { value: 'pyq', get label() { return uiText("Previous Year Question (PYQ)"); } },
                     { value: 'sample_paper', get label() { return uiText("CBSE Sample Paper"); } },
+                    { value: 'extra_questions', get label() { return uiText("CBSE Extra Questions"); } },
                     { value: 'vvi', get label() { return uiText("VVI / Board Special"); } },
                     { value: 'syllabus', get label() { return uiText("Maths Syllabus"); } },
                     { value: 'general', get label() { return uiText("General"); } },
@@ -446,10 +512,10 @@ export function ImportantQuestionEditor({ id, studyBasePath }) {
                 <TextField label={uiText("Board (e.g. CBSE, ICSE)")} value={form.board} onChange={(v) => setField('board', v)} placeholder="CBSE" />
 
                 <NumberField label={uiText("Exam Year")} value={form.year} onChange={(v) => setField('year', v)} min={2000} max={2100} />
-                {studyBasePath ? <TextField label="Examination type" value={form.examType} onChange={v => setField('examType', v)} /> : <TextField label={uiText("Paper Set")} value={form.paperSet || ''} onChange={(v) => setField('paperSet', v)} placeholder={uiText("Set 1 (Code 30/1/1)")} />}
+                {studyBasePath ? <TextField label={uiText("Examination type")} value={form.examType} onChange={v => setField('examType', v)} /> : <TextField label={uiText("Paper Set")} value={form.paperSet || ''} onChange={(v) => setField('paperSet', v)} placeholder={uiText("Set 1 (Code 30/1/1)")} />}
                 <TextField label={uiText("Source")} value={form.source} onChange={(v) => setField('source', v)} placeholder={uiText("CBSE 2024 · NCERT Exemplar")} />
 
-                {studyBasePath && <NumberField label="Display order" value={form.sortOrder ?? 0} onChange={v => setField('sortOrder', v)} />}
+                {studyBasePath && <NumberField label={uiText("Display order")} value={form.sortOrder ?? 0} onChange={v => setField('sortOrder', v)} />}
                 {!studyBasePath && <div className="sm:col-span-2">
                   <RefSelect label={uiText("Linked NCERT question (optional)")} resource="questions" clearable value={form.linkedQuestion} params={refId(form.chapter) ? { chapter: refId(form.chapter) } : {}} onChange={(v) => setField('linkedQuestion', v)} />
                 </div>
@@ -471,9 +537,16 @@ export function ImportantQuestionEditor({ id, studyBasePath }) {
               </div>
             </Panel>
 
-            {['pyq', 'sample_paper'].includes(form.category) ? (
+            {isBlogPaperCategory ? (
               <Panel title={uiText("Question Paper & Step-by-Step Solutions Content (Blog CMS Editor)")} description={uiText("Admin enters questions and their corresponding answers/solutions together using one rich-text editor, exactly like a blog post.")}>
-                <RichL10nField value={form.content?.en || form.content?.hi ? form.content : form.text} onChange={(v) => { setField('content', v); setField('text', v); }} />
+                <div className="space-y-4">
+                  <RichL10nField value={form.content?.en || form.content?.hi ? form.content : form.text} onChange={handlePaperContentChange} />
+                  <QuestionClassificationPanel
+                    extractedQuestions={form.extractedQuestions || classifyBilingualQuestionPaper(form.content?.en || form.content?.hi ? form.content : form.text)}
+                    onReprocess={handleReprocessPaper}
+                    onUpdateItem={handleUpdateExtractedItem}
+                  />
+                </div>
               </Panel>
             ) : (
               <Panel title={uiText("Question Statement")} description={uiText("Enter question text with LaTeX math support e.g. $\\int x^2 dx$ or $\\frac{a}{b}$.")}>
@@ -499,7 +572,7 @@ export function ImportantQuestionEditor({ id, studyBasePath }) {
               <FormulaListField value={form.formulas} onChange={(v) => setField('formulas', v)} />
             </Panel>
 
-            {(!['pyq', 'sample_paper'].includes(form.category) || form.blocks?.length > 0) && (
+            {(!isBlogPaperCategory || form.blocks?.length > 0) && (
               <Panel title={uiText("Step-by-step Solution")} description={uiText("Add steps, calculations, theorems, explanations, and diagrams.")}>
                 <SolutionBuilder blocks={form.blocks} onChange={(v) => setField('blocks', v)} />
               </Panel>
@@ -557,25 +630,26 @@ function ScopedFields({ editor, important }) {
 }
 
 function ImportantMcqEditor({ form, setField }) {
+  useUiLanguage();
   const options = form.mcqOptions?.length ? form.mcqOptions : Array.from({ length: 4 }, () => ({ text: {}, correct: false }));
   const update = (index, patch) => setField('mcqOptions', options.map((option, i) => i === index ? { ...option, ...patch } : option));
-  return <Panel title="Multiple-choice options">
+  return <Panel title={uiText("Multiple-choice options")}>
     <div className="grid gap-4 sm:grid-cols-2">
       {options.map((option, index) => <div className="space-y-2 rounded-lg border p-3" key={option._id || index}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <label className="text-sm">
             <input type="radio" name="important-mcq-answer" checked={option.correct}
-              onChange={() => setField('mcqOptions', options.map((item, i) => ({ ...item, correct: i === index })))} /> Option {index + 1} is correct
+              onChange={() => setField('mcqOptions', options.map((item, i) => ({ ...item, correct: i === index })))} /> {uiTemplate`Option ${index + 1} is correct`}
           </label>
           {options.length > 4 && <Button type="button" variant="outline" size="sm"
-            onClick={() => setField('mcqOptions', options.filter((_, i) => i !== index))}>Remove</Button>}
+            onClick={() => setField('mcqOptions', options.filter((_, i) => i !== index))}>{uiText("Remove")}</Button>}
         </div>
         <RichL10nField value={option.text} onChange={text => update(index, { text })} minimal />
       </div>)}
     </div>
-    <Button type="button" variant="outline" onClick={() => setField('mcqOptions', [...options, { text: {}, correct: false }])}>Add option</Button>
-    <NumberField label="Negative marks" min={0} max={form.marks} value={form.negativeMarks} onChange={value => setField('negativeMarks', value)} />
-    <h3 className="text-sm font-medium">Explanation</h3>
+    <Button type="button" variant="outline" onClick={() => setField('mcqOptions', [...options, { text: {}, correct: false }])}>{uiText("Add option")}</Button>
+    <NumberField label={uiText("Negative marks")} min={0} max={form.marks} value={form.negativeMarks} onChange={value => setField('negativeMarks', value)} />
+    <h3 className="text-sm font-medium">{uiText("Explanation")}</h3>
     <RichL10nField value={form.explanation} onChange={value => setField('explanation', value)} />
   </Panel>;
 }

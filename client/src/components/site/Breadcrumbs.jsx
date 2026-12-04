@@ -25,8 +25,6 @@ export function Breadcrumbs({ items, className }) {
     const raw = typeof item.label === 'string' ? item.label : t(item.label);
     const isInvalid = !raw || raw.includes('Content not available') || raw.includes('उपलब्ध नहीं') || raw.includes('सामग्री उपलब्ध नहीं');
     if (!isInvalid) return raw;
-    const fallback = (typeof item.label === 'object' ? (item.label?.en || item.label?.hi || item.label?.mixed) : '') || '';
-    if (fallback && !fallback.includes('Content not available') && !fallback.includes('उपलब्ध नहीं') && !fallback.includes('सामग्री उपलब्ध नहीं')) return fallback;
     // Derive fallback from URL segment if label was empty or invalid
     const segment = (item.url || '').split('?')[0].split('/').filter(Boolean).pop() || '';
     if (segment) {

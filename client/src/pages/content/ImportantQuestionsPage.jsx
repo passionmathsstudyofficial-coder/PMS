@@ -16,7 +16,8 @@ import { errorMessage, get } from '@/lib/api';
 import { hasContent, useL10n } from '@/lib/i18n';
 import { useTerm } from '@/lib/site';
 import { ContentHeader } from './ContentHeader.jsx';
-import { getPaperBadgeLabel } from '@/components/content/QuestionPaperContent.jsx';
+import { QuestionPaperContent, getPaperBadgeLabel } from '@/components/content/QuestionPaperContent.jsx';
+import { getEffectiveExtractedQuestions } from '@/lib/questionClassifier.js';
 
 function ImportantQuestionCard({ item, index }) {
   useUiLanguage();
@@ -48,7 +49,7 @@ function ImportantQuestionCard({ item, index }) {
         )}
       </header>
       <div className="space-y-4 p-4 sm:p-5">
-        {t(item.text, mode) ? <RichContent html={t(item.text, mode)} className="text-[16.5px] font-medium" /> : null}
+        {t(item.text || item.content, mode) ? <RichContent html={t(item.text || item.content, mode)} className="text-[16.5px] font-medium" /> : null}
         {item.attachments.length > 0 && (
           <div className="grid gap-4 sm:grid-cols-2">
             {item.attachments.map((a, i) => (
@@ -102,7 +103,9 @@ export default function ImportantQuestionsPage({ data, breadcrumbs, path, previe
       <div className="container-page max-w-4xl space-y-6 py-8">
         {items.length === 0 && <EmptyState icon={Star} title={term('comingSoon')} />}
         {items.map((item, index) => (
-          <ImportantQuestionCard key={item._id} item={item} index={index} />
+          getEffectiveExtractedQuestions(item, t(item.content || item.text, item.languageMode)).length > 0
+            ? <QuestionPaperContent key={item._id} questions={[item]} pageType={item.category || 'vvi'} />
+            : <ImportantQuestionCard key={item._id} item={item} index={index} />
         ))}
         {page < pagination.pages && (
           <div className="flex justify-center">

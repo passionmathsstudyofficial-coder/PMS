@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Panel } from '../components/PageHeader.jsx';
+import { StatusBadge } from '../components/StatusBadge.jsx';
 import { toast } from '@/lib/notifications.jsx';
 import { get, post, patch, del } from '@/lib/api';
 import { uiText } from '@/lib/uiLanguage.js';
@@ -33,21 +34,10 @@ export default function NotesManagerPage({ fixedCategory }) {
   const [chapters, setChapters] = useState([]);
   const [selectedChapter, setSelectedChapter] = useState('all');
   const [sessions, setSessions] = useState([]);
-  const [selectedSession, setSelectedSession] = useState('2026–27');
+  const [selectedSession, setSelectedSession] = useState('2026-27');
   const [loading, setLoading] = useState(true);
   const bookSlug = ['rs-aggarwal', 'rd-sharma', 'kc-sinha', 'kc-sinha-maths', 'ml-aggarwal'].includes(activeCategory) ? (activeCategory === 'kc-sinha' ? 'kc-sinha-maths' : activeCategory) : null;
   const selectedBook = books.find((book) => (book.slug === bookSlug || (bookSlug === 'kc-sinha-maths' && book.slug === 'kc-sinha'))) || null;
-
-  // Modal
-  const [modalOpen, setModalOpen] = useState(false);
-  const [editingId, setEditingId] = useState(null);
-  const [form, setForm] = useState({
-    title: { en: '', hi: '' },
-    summary: { en: '', hi: '' },
-    content: { en: '', hi: '' },
-    chapter: '',
-    category: activeCategory === 'ncert' ? 'ncert_notes' : activeCategory === 'formulas' ? 'formula_sheet' : (activeCategory === 'kc-sinha' || activeCategory === 'kc-sinha-maths' ? 'kc_sinha_notes' : `${activeCategory.replace(/-/g, '_')}_notes`),
-  });
 
   const CATEGORY_MAP = {
     ncert: { label: uiText('NCERT Chapter-wise Notes'), dbCat: 'ncert_notes' },
@@ -130,47 +120,6 @@ export default function NotesManagerPage({ fixedCategory }) {
   useEffect(() => {
     loadNotes();
   }, [selectedClass, selectedChapter, selectedSession, activeCategory]);
-
-  const handleSave = async (e) => {
-    e.preventDefault();
-    if (!selectedClass?._id) return;
-    try {
-      const dbCat = CATEGORY_MAP[activeCategory]?.dbCat || 'ncert_notes';
-      const payload = {
-        title: form.title,
-        summary: form.summary,
-        content: form.content,
-        chapter: form.chapter || undefined,
-        class: selectedClass._id,
-        subject: selectedClass.subjects?.find((s) => /math/i.test(`${s.slug || ''} ${s.name?.en || ''}`))?._id || selectedClass.subjects?.[0]?._id || selectedClass.subjects?.[0],
-        book: selectedBook?._id || undefined,
-        academicSession: selectedSession,
-        category: dbCat,
-        status: 'published',
-      };
-
-      if (editingId) {
-        await patch(`/content/notes/${editingId}`, payload);
-        toast.success(uiText('Note updated successfully'));
-      } else {
-        await post('/content/notes', payload);
-        toast.success(uiText('Note published successfully'));
-      }
-
-      setModalOpen(false);
-      setEditingId(null);
-      setForm({
-        title: { en: '', hi: '' },
-        summary: { en: '', hi: '' },
-        content: { en: '', hi: '' },
-        chapter: '',
-        category: dbCat,
-      });
-      loadNotes();
-    } catch (err) {
-      toast.apiError(err);
-    }
-  };
 
   const handleDelete = async (id) => {
     if (!window.confirm('Delete this note?')) return;
@@ -289,11 +238,12 @@ export default function NotesManagerPage({ fixedCategory }) {
             {notes.map((note) => (
               <div key={note._id} className="p-4 flex items-start justify-between gap-4 hover:bg-muted/10 transition">
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2 mb-1">
+                  <div className="flex flex-wrap items-center gap-2 mb-1">
                     {note.chapter && (
                       <span className="rounded-md bg-brand/10 text-brand px-2 py-0.5 text-xs font-bold">{uiText("Ch ")}{note.chapter.number}: {note.chapter.title?.en || note.chapter.title?.hi}
                       </span>
                     )}
+                    <StatusBadge doc={note} />
                   </div>
                   <h4 className="text-sm font-bold text-foreground">
                     {note.title?.en || note.title?.hi}
@@ -323,85 +273,6 @@ export default function NotesManagerPage({ fixedCategory }) {
           </div>
         )}
       </div>
-
-      {/* Modal */}
-      {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
-          <div className="w-full max-w-xl rounded-2xl border bg-card p-6 shadow-xl animate-in zoom-in-95 my-8">
-            <h3 className="text-base font-bold text-foreground mb-4">
-              {editingId ? uiText('Edit Note') : uiText('Add Note / Formula Sheet')}{uiText(" (Class ")}{selectedClass?.number})
-            </h3>
-
-            <form onSubmit={handleSave} className="space-y-4">
-              <div>
-                <label className="text-xs font-semibold block mb-1">{uiText("Assign Chapter")}</label>
-                <select
-                  value={form.chapter}
-                  onChange={(e) => setForm({ ...form, chapter: e.target.value })}
-                  className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
-                >
-                  <option value="">{uiText("General (No specific chapter)")}</option>
-                  {chapters.map((ch) => (
-                    <option key={ch._id} value={ch._id}>{uiText("Ch ")}{ch.number}: {ch.title?.en || ch.title?.hi}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="text-xs font-semibold block mb-1">{uiText("Note Title (English)")}</label>
-                <input
-                  type="text"
-                  placeholder={uiText("e.g. Fundamental Theorem of Arithmetic & Proofs")}
-                  value={form.title.en}
-                  onChange={(e) => setForm({ ...form, title: { ...form.title, en: e.target.value } })}
-                  className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-semibold block mb-1">{uiText("Note Title (Hindi)")}</label>
-                <input
-                  type="text"
-                  placeholder={uiText("e.g. अंकगणित की आधारभूत प्रमेय")}
-                  value={form.title.hi}
-                  onChange={(e) => setForm({ ...form, title: { ...form.title, hi: e.target.value } })}
-                  className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-semibold block mb-1">{uiText("Summary / Key Concept")}</label>
-                <textarea
-                  rows={2}
-                  placeholder={uiText("Brief summary of theorems and definitions")}
-                  value={form.summary.en}
-                  onChange={(e) => setForm({ ...form, summary: { ...form.summary, en: e.target.value } })}
-                  className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-semibold block mb-1">{uiText("Detailed Content (LaTeX: $...$)")}</label>
-                <textarea
-                  rows={6}
-                  placeholder={uiText("Detailed notes, formula proofs, and worked examples")}
-                  value={form.content.en}
-                  onChange={(e) => setForm({ ...form, content: { ...form.content, en: e.target.value } })}
-                  className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm font-mono text-xs"
-                />
-              </div>
-
-              <div className="flex gap-2 justify-end pt-3 border-t">
-                <Button type="button" variant="outline" size="sm" onClick={() => setModalOpen(false)}>{uiText("Cancel")}</Button>
-                <Button type="submit" size="sm" className="font-bold">
-                  {editingId ? uiText('Update Note') : uiText('Publish Note')}
-                </Button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

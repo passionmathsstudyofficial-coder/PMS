@@ -1,145 +1,6 @@
 {
-  "rawInterfaceText": [
-    {
-      "file": "client/src/admin/components/nav.js",
-      "line": 61,
-      "kind": "expression",
-      "text": "Reference book classes"
-    },
-    {
-      "file": "client/src/admin/lib/resources.js",
-      "line": 8,
-      "kind": "expression",
-      "text": "Book class"
-    },
-    {
-      "file": "client/src/admin/lib/resources.js",
-      "line": 8,
-      "kind": "expression",
-      "text": "Book classes"
-    },
-    {
-      "file": "client/src/admin/pages/BookClassesPage.jsx",
-      "line": 12,
-      "kind": "attribute",
-      "text": "Reference book classes"
-    },
-    {
-      "file": "client/src/admin/pages/BookClassesPage.jsx",
-      "line": 13,
-      "kind": "attribute",
-      "text": "Each book has independent class names, descriptions, SEO, publication and visibility."
-    },
-    {
-      "file": "client/src/admin/pages/BookClassesPage.jsx",
-      "line": 15,
-      "kind": "expression",
-      "text": "Book"
-    },
-    {
-      "file": "client/src/admin/pages/BookClassesPage.jsx",
-      "line": 15,
-      "kind": "expression",
-      "text": "Class"
-    },
-    {
-      "file": "client/src/admin/pages/BookClassesPage.jsx",
-      "line": 20,
-      "kind": "attribute",
-      "text": "Reference book class"
-    },
-    {
-      "file": "client/src/admin/pages/BookClassesPage.jsx",
-      "line": 21,
-      "kind": "attribute",
-      "text": "Class details"
-    },
-    {
-      "file": "client/src/admin/pages/BookClassesPage.jsx",
-      "line": 22,
-      "kind": "attribute",
-      "text": "Book"
-    },
-    {
-      "file": "client/src/admin/pages/BookClassesPage.jsx",
-      "line": 22,
-      "kind": "attribute",
-      "text": "Class"
-    },
-    {
-      "file": "client/src/admin/pages/BookClassesPage.jsx",
-      "line": 22,
-      "kind": "jsx",
-      "text": "Book and class ownership are preserved. Create a separate record for a different book or class."
-    },
-    {
-      "file": "client/src/admin/pages/BookClassesPage.jsx",
-      "line": 23,
-      "kind": "attribute",
-      "text": "Class name"
-    },
-    {
-      "file": "client/src/admin/pages/BookClassesPage.jsx",
-      "line": 24,
-      "kind": "attribute",
-      "text": "Display order"
-    },
-    {
-      "file": "client/src/admin/pages/BookClassesPage.jsx",
-      "line": 26,
-      "kind": "attribute",
-      "text": "Description"
-    },
-    {
-      "file": "client/src/admin/pages/BookClassesPage.jsx",
-      "line": 27,
-      "kind": "attribute",
-      "text": "Subjects"
-    },
-    {
-      "file": "client/src/admin/pages/BookClassesPage.jsx",
-      "line": 28,
-      "kind": "attribute",
-      "text": "SEO"
-    },
-    {
-      "file": "client/src/admin/pages/BookClassesPage.jsx",
-      "line": 29,
-      "kind": "jsx",
-      "text": "Manage book chapters, exercises and questions"
-    },
-    {
-      "file": "client/src/admin/pages/BooksPage.jsx",
-      "line": 307,
-      "kind": "attribute",
-      "text": "Book classes"
-    },
-    {
-      "file": "client/src/admin/pages/BooksPage.jsx",
-      "line": 308,
-      "kind": "jsx",
-      "text": "Manage class names, descriptions, SEO, order, publication and visibility"
-    },
-    {
-      "file": "client/src/admin/pages/ReferenceBookManagerPage.jsx",
-      "line": 615,
-      "kind": "jsx",
-      "text": "Manage classes and publication"
-    },
-    {
-      "file": "client/src/admin/pages/ReferenceBookManagerPage.jsx",
-      "line": 1186,
-      "kind": "jsx",
-      "text": "Manage classes independently"
-    }
-  ],
-  "unresolvedKeys": [
-    {
-      "file": "client/src/pages/content/ReferenceSolutionsPage.jsx",
-      "line": 237,
-      "key": "Browse available chapters and exercises for Class {v0} Mathematics."
-    }
-  ],
+  "rawInterfaceText": [],
+  "unresolvedKeys": [],
   "invalidEntries": [],
   "dynamicBypasses": [],
   "intentional": [
@@ -223,13 +84,13 @@
     },
     {
       "file": "client/src/admin/components/fields/RichTextEditor.jsx",
-      "line": 338,
+      "line": 348,
       "text": "A",
       "reason": "Mathematical notation, unit, acronym or language selector identifier"
     },
     {
       "file": "client/src/admin/components/fields/RichTextEditor.jsx",
-      "line": 344,
+      "line": 354,
       "text": "#2563eb",
       "reason": "Mathematical notation, unit, acronym or language selector identifier"
     },
@@ -253,7 +114,7 @@
     },
     {
       "file": "client/src/admin/components/PreviewDialog.jsx",
-      "line": 93,
+      "line": 102,
       "text": "px ·",
       "reason": "Mathematical notation, unit, acronym or language selector identifier"
     },
@@ -270,6 +131,12 @@
       "reason": "Data-only formatting template; values retain their own language"
     },
     {
+      "file": "client/src/admin/components/StudyBatchImport.jsx",
+      "line": 66,
+      "text": "[{\"title\":{\"en\":\"Revision practice\"}}]",
+      "reason": "Technical identifier or filename"
+    },
+    {
       "file": "client/src/admin/pages/BooksPage.jsx",
       "line": 56,
       "text": "{v0} — {v1}",
@@ -283,61 +150,61 @@
     },
     {
       "file": "client/src/admin/pages/ChaptersPage.jsx",
-      "line": 186,
+      "line": 242,
       "text": "https://...",
       "reason": "Literal URL, path, or account handle"
     },
     {
       "file": "client/src/admin/pages/ExercisesPage.jsx",
-      "line": 173,
+      "line": 179,
       "text": "https://...",
       "reason": "Literal URL, path, or account handle"
     },
     {
       "file": "client/src/admin/pages/HeaderFooterSettingsPage.jsx",
-      "line": 498,
+      "line": 512,
       "text": "https://",
       "reason": "Literal URL, path, or account handle"
     },
     {
       "file": "client/src/admin/pages/HeaderFooterSettingsPage.jsx",
-      "line": 605,
+      "line": 619,
       "text": "https://",
       "reason": "Literal URL, path, or account handle"
     },
     {
       "file": "client/src/admin/pages/HeaderFooterSettingsPage.jsx",
-      "line": 736,
+      "line": 750,
       "text": "https://",
       "reason": "Literal URL, path, or account handle"
     },
     {
       "file": "client/src/admin/pages/HeaderFooterSettingsPage.jsx",
-      "line": 970,
+      "line": 984,
       "text": "https://",
       "reason": "Literal URL, path, or account handle"
     },
     {
       "file": "client/src/admin/pages/HeaderFooterSettingsPage.jsx",
-      "line": 1109,
+      "line": 1123,
       "text": "https://",
       "reason": "Literal URL, path, or account handle"
     },
     {
       "file": "client/src/admin/pages/HeaderFooterSettingsPage.jsx",
-      "line": 1137,
+      "line": 1151,
       "text": "WhatsApp",
       "reason": "Brand, product or established proper name"
     },
     {
       "file": "client/src/admin/pages/HeaderFooterSettingsPage.jsx",
-      "line": 1267,
+      "line": 1281,
       "text": "https://{v0}.com/...",
       "reason": "Literal URL or route pattern; must remain unchanged in either language"
     },
     {
       "file": "client/src/admin/pages/HeaderFooterSettingsPage.jsx",
-      "line": 1350,
+      "line": 1364,
       "text": "https://",
       "reason": "Literal URL, path, or account handle"
     },
@@ -346,6 +213,12 @@
       "line": 212,
       "text": "· {v0}",
       "reason": "Data-only formatting template; values retain their own language"
+    },
+    {
+      "file": "client/src/admin/pages/ImportantQuestionsManagerPage.jsx",
+      "line": 848,
+      "text": "https://.../cbse-class-10-maths-paper-2026.pdf",
+      "reason": "Literal URL, path, or account handle"
     },
     {
       "file": "client/src/admin/pages/LoginPage.jsx",
@@ -361,25 +234,25 @@
     },
     {
       "file": "client/src/admin/pages/NotesPage.jsx",
-      "line": 80,
+      "line": 86,
       "text": "{v0}. {v1}",
       "reason": "Data-only numbering and authored title; no interface prose"
     },
     {
       "file": "client/src/admin/pages/NotesPage.jsx",
-      "line": 222,
+      "line": 246,
       "text": "https://...",
       "reason": "Literal URL, path, or account handle"
     },
     {
       "file": "client/src/admin/pages/NotesPage.jsx",
-      "line": 436,
+      "line": 512,
       "text": "CBSE",
       "reason": "Mathematical notation, unit, acronym or language selector identifier"
     },
     {
       "file": "client/src/admin/pages/NotesPage.jsx",
-      "line": 457,
+      "line": 535,
       "text": "https://...",
       "reason": "Literal URL, path, or account handle"
     },
@@ -391,31 +264,43 @@
     },
     {
       "file": "client/src/admin/pages/QuestionsPage.jsx",
-      "line": 517,
+      "line": 521,
       "text": "CBSE",
       "reason": "Mathematical notation, unit, acronym or language selector identifier"
     },
     {
       "file": "client/src/admin/pages/QuestionsPage.jsx",
-      "line": 546,
+      "line": 550,
+      "text": "https://...",
+      "reason": "Literal URL, path, or account handle"
+    },
+    {
+      "file": "client/src/admin/pages/ReferenceBookManagerPage.jsx",
+      "line": 4533,
+      "text": "part-1",
+      "reason": "Literal URL or route pattern; must remain unchanged in either language"
+    },
+    {
+      "file": "client/src/admin/pages/ReferenceBookManagerPage.jsx",
+      "line": 4699,
+      "text": "volume-1",
+      "reason": "Literal URL or route pattern; must remain unchanged in either language"
+    },
+    {
+      "file": "client/src/admin/pages/ResourcesPage.jsx",
+      "line": 265,
       "text": "https://...",
       "reason": "Literal URL, path, or account handle"
     },
     {
       "file": "client/src/admin/pages/ResourcesPage.jsx",
-      "line": 267,
-      "text": "https://...",
-      "reason": "Literal URL, path, or account handle"
-    },
-    {
-      "file": "client/src/admin/pages/ResourcesPage.jsx",
-      "line": 277,
+      "line": 275,
       "text": "https://www.youtube.com/watch?v=...",
       "reason": "Literal URL, path, or account handle"
     },
     {
       "file": "client/src/admin/pages/ResourcesPage.jsx",
-      "line": 287,
+      "line": 285,
       "text": "https://...",
       "reason": "Literal URL, path, or account handle"
     },
@@ -505,19 +390,19 @@
     },
     {
       "file": "client/src/admin/pages/TopicsPage.jsx",
-      "line": 206,
+      "line": 208,
       "text": "https://...",
       "reason": "Literal URL, path, or account handle"
     },
     {
       "file": "client/src/admin/pages/TopicsPage.jsx",
-      "line": 373,
+      "line": 379,
       "text": "{v0}: {v1}",
       "reason": "Data-only formatting template; values retain their own language"
     },
     {
       "file": "client/src/admin/pages/TopicsPage.jsx",
-      "line": 382,
+      "line": 388,
       "text": "{v0} — {v1}",
       "reason": "Data-only formatting template; values retain their own language"
     },
@@ -577,19 +462,19 @@
     },
     {
       "file": "client/src/components/home/HeroSection.jsx",
-      "line": 345,
+      "line": 331,
       "text": "KaTeX 0.16.8",
       "reason": "Brand, product or established proper name"
     },
     {
       "file": "client/src/components/home/HeroSection.jsx",
-      "line": 410,
+      "line": 396,
       "text": "l",
       "reason": "Mathematical notation, unit, acronym or language selector identifier"
     },
     {
       "file": "client/src/components/home/HeroSection.jsx",
-      "line": 415,
+      "line": 401,
       "text": "m",
       "reason": "Mathematical notation, unit, acronym or language selector identifier"
     },
@@ -619,31 +504,31 @@
     },
     {
       "file": "client/src/components/site/Footer.jsx",
-      "line": 67,
+      "line": 82,
       "text": "WhatsApp",
       "reason": "Brand, product or established proper name"
     },
     {
       "file": "client/src/components/site/Footer.jsx",
-      "line": 68,
+      "line": 83,
       "text": "YouTube",
       "reason": "Brand, product or established proper name"
     },
     {
       "file": "client/src/components/site/Footer.jsx",
-      "line": 69,
+      "line": 84,
       "text": "Instagram",
       "reason": "Brand, product or established proper name"
     },
     {
       "file": "client/src/components/site/Footer.jsx",
-      "line": 70,
+      "line": 85,
       "text": "Facebook",
       "reason": "Brand, product or established proper name"
     },
     {
       "file": "client/src/components/site/Footer.jsx",
-      "line": 197,
+      "line": 224,
       "text": "WhatsApp",
       "reason": "Brand, product or established proper name"
     },
@@ -667,7 +552,7 @@
     },
     {
       "file": "client/src/pages/content/ChapterPage.jsx",
-      "line": 191,
+      "line": 195,
       "text": "{v0} {v1}",
       "reason": "Data-only formatting template; values retain their own language"
     },
@@ -685,55 +570,109 @@
     },
     {
       "file": "client/src/pages/content/ExercisePage.jsx",
-      "line": 102,
+      "line": 106,
       "text": "{v0} {v1}",
       "reason": "Data-only formatting template; values retain their own language"
     },
     {
       "file": "client/src/pages/content/ExercisePage.jsx",
-      "line": 139,
+      "line": 143,
       "text": "{v0} {v1}",
       "reason": "Data-only formatting template; values retain their own language"
     },
     {
       "file": "client/src/pages/content/ImportantQuestionsPage.jsx",
-      "line": 97,
+      "line": 99,
       "text": "{v0} {v1}",
       "reason": "Data-only formatting template; values retain their own language"
     },
     {
       "file": "client/src/pages/content/NotesPages.jsx",
-      "line": 26,
+      "line": 27,
       "text": "{v0} {v1}",
       "reason": "Data-only formatting template; values retain their own language"
     },
     {
       "file": "client/src/pages/content/PreviousYearQuestionsPage.jsx",
-      "line": 276,
-      "text": "CBSE",
-      "reason": "Mathematical notation, unit, acronym or language selector identifier"
+      "line": 197,
+      "text": "{v0} — {v1}",
+      "reason": "Data-only formatting template; values retain their own language"
     },
     {
-      "file": "client/src/pages/content/QuestionPage.jsx",
-      "line": 42,
-      "text": "{v0} {v1} {v2} · {v3} {v4} – {v5}",
+      "file": "client/src/pages/content/PreviousYearQuestionsPage.jsx",
+      "line": 284,
+      "text": "{v0} — {v1}",
       "reason": "Data-only formatting template; values retain their own language"
     },
     {
       "file": "client/src/pages/content/ReferenceSolutionsPage.jsx",
-      "line": 199,
+      "line": 242,
       "text": "{v0} {v1}",
       "reason": "Data-only formatting template; values retain their own language"
     },
     {
       "file": "client/src/pages/content/ReferenceSolutionsPage.jsx",
-      "line": 270,
+      "line": 310,
       "text": "PDF",
       "reason": "Mathematical notation, unit, acronym or language selector identifier"
     },
     {
+      "file": "client/src/pages/content/ReferenceSolutionsPage.jsx",
+      "line": 349,
+      "text": "{v0} {v1}",
+      "reason": "Data-only formatting template; values retain their own language"
+    },
+    {
+      "file": "client/src/pages/content/ReferenceSolutionsPage.jsx",
+      "line": 375,
+      "text": "{v0} {v1}",
+      "reason": "Data-only formatting template; values retain their own language"
+    },
+    {
+      "file": "client/src/pages/content/ReferenceSolutionsPage.jsx",
+      "line": 446,
+      "text": "{v0} {v1}",
+      "reason": "Data-only formatting template; values retain their own language"
+    },
+    {
+      "file": "client/src/pages/content/ReferenceSolutionsPage.jsx",
+      "line": 515,
+      "text": "PDF",
+      "reason": "Mathematical notation, unit, acronym or language selector identifier"
+    },
+    {
+      "file": "client/src/pages/content/ReferenceSolutionsPage.jsx",
+      "line": 561,
+      "text": "PDF",
+      "reason": "Mathematical notation, unit, acronym or language selector identifier"
+    },
+    {
+      "file": "client/src/pages/content/ReferenceSolutionsPage.jsx",
+      "line": 687,
+      "text": "{v0} {v1}",
+      "reason": "Data-only formatting template; values retain their own language"
+    },
+    {
+      "file": "client/src/pages/content/ReferenceSolutionsPage.jsx",
+      "line": 806,
+      "text": "PDF",
+      "reason": "Mathematical notation, unit, acronym or language selector identifier"
+    },
+    {
+      "file": "client/src/pages/content/ReferenceSolutionsPage.jsx",
+      "line": 904,
+      "text": "{v0} {v1}",
+      "reason": "Data-only formatting template; values retain their own language"
+    },
+    {
+      "file": "client/src/pages/content/SamplePapersPage.jsx",
+      "line": 285,
+      "text": "{v0} — {v1}",
+      "reason": "Data-only formatting template; values retain their own language"
+    },
+    {
       "file": "client/src/pages/content/StudyMaterialsPage.jsx",
-      "line": 153,
+      "line": 157,
       "text": "· {v0}",
       "reason": "Data-only formatting template; values retain their own language"
     },
@@ -751,7 +690,25 @@
     },
     {
       "file": "client/src/pages/content/SubjectPage.jsx",
-      "line": 128,
+      "line": 197,
+      "text": "{v0} {v1}",
+      "reason": "Data-only formatting template; values retain their own language"
+    },
+    {
+      "file": "client/src/pages/content/SubjectPage.jsx",
+      "line": 236,
+      "text": "{v0} {v1}",
+      "reason": "Data-only formatting template; values retain their own language"
+    },
+    {
+      "file": "client/src/pages/content/SubjectPage.jsx",
+      "line": 261,
+      "text": "{v0} {v1}",
+      "reason": "Data-only formatting template; values retain their own language"
+    },
+    {
+      "file": "client/src/pages/content/SubjectPage.jsx",
+      "line": 290,
       "text": "{v0} — {v1}",
       "reason": "Data-only formatting template; values retain their own language"
     },
@@ -772,11 +729,11 @@
     "backlog": 143,
     "backlogTranslated": 127,
     "backlogIntentional": 16,
-    "applicationEntries": 1955,
+    "applicationEntries": 2262,
     "remainingEntries": 127,
-    "legacyEntries": 533,
-    "unresolved": 23,
-    "scannedFiles": 200,
+    "legacyEntries": 537,
+    "unresolved": 0,
+    "scannedFiles": 210,
     "scope": "AST audit of JSX text, UI attributes/metadata, conditional labels, UI templates and toasts. Data-driven interface values additionally require browser verification."
   }
 }

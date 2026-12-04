@@ -95,34 +95,20 @@ export function getReferenceBooks(site) {
   const rawBooks = Array.isArray(site?.referenceBooks) ? site.referenceBooks : [];
   const bookMap = new Map();
   for (const book of rawBooks) {
-    if (!book.slug || isExcludedReferenceBook(book)) continue;
+    if (!book?.slug || isExcludedReferenceBook(book)) continue;
     const existing = bookMap.get(book.slug) || {};
     bookMap.set(book.slug, {
       ...existing,
       ...book,
-      availableClasses: book.availableClasses?.length
+      availableClasses: Array.isArray(book.availableClasses)
         ? book.availableClasses
-        : (Array.isArray(book.availableClasses) ? book.availableClasses : (existing.availableClasses || [])),
+        : (existing.availableClasses || []),
     });
   }
 
-  // Ensure all 4 canonical books exist in the map
-  for (const slug of CANONICAL_REF_ORDER) {
-    if (!bookMap.has(slug)) {
-      bookMap.set(slug, {
-        slug,
-        title: CANONICAL_REF_TITLES[slug],
-        author: slug === 'rd-sharma' ? 'Dr. R.D. Sharma' : slug === 'kc-sinha-maths' ? 'Prof. K.C. Sinha' : CANONICAL_REF_TITLES[slug].en,
-        availableClasses: [6, 7, 8, 9, 10, 11, 12],
-        isVisible: true,
-        hasSolutions: true,
-      });
-    }
-  }
-
-  return CANONICAL_REF_ORDER
-    .map((slug) => bookMap.get(slug))
-    .filter((book) => book && book.isVisible !== false && !isExcludedReferenceBook(book));
+  return [...bookMap.values()].filter(
+    (book) => book && book.isVisible !== false && !isExcludedReferenceBook(book),
+  );
 }
 
 export function getReferenceBookDisplayTitle(book, lang = 'en', t = null) {

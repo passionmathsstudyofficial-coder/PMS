@@ -33,6 +33,8 @@ import { useUiLanguage } from '@/lib/useUiTranslation.jsx';
 import { cn } from '@/lib/utils';
 import { adminUrl } from '@/lib/config';
 import { slugifyText, suggestScopedSlug } from '@/lib/slugs.js';
+import { RichL10nField } from '../components/fields/RichL10nField.jsx';
+import { questionHtmlToPlainText } from '@/lib/questionClassifier.js';
 
 const CANONICAL_BOOKS = ['rs-aggarwal', 'rd-sharma', 'ml-aggarwal', 'kc-sinha-maths'];
 
@@ -702,7 +704,7 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
     const scopedSiblings = getChaptersInScope(chapterForm.volume || '', chapterForm.part || '')
       .filter((c) => !editingChapterId || String(c._id) !== String(editingChapterId));
     if (scopedSiblings.some((c) => Number(c.number) === chNumber)) {
-      toast.error(`Chapter ${chNumber} already exists in this Volume/Part. Choose another chapter number.`);
+      toast.error(uiTemplate`Chapter ${chNumber} already exists in this Volume/Part. Choose another chapter number.`);
       return;
     }
     const resolvedSlug = String(chapterForm.slug || '').trim()
@@ -714,7 +716,7 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
           excludeId: editingChapterId,
         });
     if (resolvedSlug && scopedSiblings.some((c) => String(c.slug || '').toLowerCase() === resolvedSlug)) {
-      toast.error(`Chapter slug "${resolvedSlug}" already exists in this Volume/Part.`);
+      toast.error(uiTemplate`Chapter slug "${resolvedSlug}" already exists in this Volume/Part.`);
       return;
     }
     try {
@@ -783,11 +785,11 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
     const volSlug = slugifyText(volumeForm.slug || `volume-${volNum}`, `volume-${volNum}`);
     const otherVolumes = volumes.filter((v) => !editingVolumeId || String(v._id) !== String(editingVolumeId));
     if (otherVolumes.some((v) => Number(v.number) === volNum)) {
-      toast.error(`Volume ${volNum} already exists in this class and session.`);
+      toast.error(uiTemplate`Volume ${volNum} already exists in this class and session.`);
       return;
     }
     if (otherVolumes.some((v) => String(v.slug || '').toLowerCase() === volSlug)) {
-      toast.error(`Volume slug "${volSlug}" already exists in this class and session.`);
+      toast.error(uiTemplate`Volume slug "${volSlug}" already exists in this class and session.`);
       return;
     }
     try {
@@ -928,11 +930,11 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
       return pVol === volKey;
     });
     if (sameVolParts.some((p) => Number(p.number) === partNum)) {
-      toast.error(`Part ${partNum} already exists in this volume/scope.`);
+      toast.error(uiTemplate`Part ${partNum} already exists in this volume/scope.`);
       return;
     }
     if (sameVolParts.some((p) => String(p.slug || '').toLowerCase() === partSlug)) {
-      toast.error(`Part slug "${partSlug}" already exists in this volume/scope.`);
+      toast.error(uiTemplate`Part slug "${partSlug}" already exists in this volume/scope.`);
       return;
     }
     try {
@@ -1048,7 +1050,7 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
     if (!exNum) return;
     const otherEx = exercises.filter((exItem) => !editingExerciseId || String(exItem._id) !== String(editingExerciseId));
     if (otherEx.some((exItem) => String(exItem.number || '').trim() === exNum)) {
-      toast.error(`Exercise ${exNum} already exists in Chapter ${selectedChapter.number}.`);
+      toast.error(uiTemplate`Exercise ${exNum} already exists in Chapter ${selectedChapter.number}.`);
       return;
     }
     try {
@@ -1178,7 +1180,7 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
     const tpNum = Number(topicForm.number);
     const otherTopics = topics.filter((t) => !editingTopicId || String(t._id) !== String(editingTopicId));
     if (otherTopics.some((t) => Number(t.number) === tpNum)) {
-      toast.error(`Topic ${tpNum} already exists in Chapter ${selectedChapter.number}.`);
+      toast.error(uiTemplate`Topic ${tpNum} already exists in Chapter ${selectedChapter.number}.`);
       return;
     }
     try {
@@ -1544,7 +1546,7 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
           <span className="text-xs font-bold text-foreground">{isNcert ? uiText('Curriculum') : uiText('Book')}:</span>
           {isNcert ? (
             <span className="h-8.5 inline-flex items-center rounded-xl border border-brand/20 bg-brand/5 px-3 text-xs font-black text-brand">
-              NCERT Mathematics (एनसीईआरटी गणित)
+              {uiText("NCERT Mathematics (एनसीईआरटी गणित)")}
             </span>
           ) : (
             <select
@@ -1799,12 +1801,12 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
                         >
                           {volumeObj && (
                             <span className="font-mono text-[9px] bg-indigo-500/15 text-indigo-700 dark:text-indigo-400 px-1 py-0.2 rounded font-extrabold mr-1 shrink-0">
-                              V{volumeObj.number}
+                              {uiTemplate`V${volumeObj.number}`}
                             </span>
                           )}
                           {partObj && (
                             <span className="font-mono text-[9px] bg-brand/15 text-brand px-1 py-0.2 rounded font-extrabold mr-1 shrink-0">
-                              P{partObj.number}
+                              {uiTemplate`P${partObj.number}`}
                             </span>
                           )}
                           <span className="font-mono text-brand font-bold mr-1.5 shrink-0">{uiText('Ch ')}{ch.number}:</span>
@@ -2308,7 +2310,7 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
                               : 'bg-amber-50 text-amber-700 dark:bg-amber-950/40'
                           )}
                         >
-                          {bc?.status || 'published'}
+                          {bc?.status === 'draft' ? uiText('Draft') : bc?.status === 'archived' ? uiText('Archived') : uiText('Published')}
                         </span>
                       </td>
                       <td className="py-3 px-3">
@@ -2425,7 +2427,7 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
                     <div>
                       <div className="flex items-start justify-between gap-2 mb-2">
                         <span className="font-mono text-xs font-black px-2 py-0.5 rounded-md bg-indigo-500/10 text-indigo-700 dark:text-indigo-400">
-                          Volume {v.number}
+                          {uiTemplate`Volume ${v.number}`}
                         </span>
                         <div className="flex items-center gap-1.5">
                           <span
@@ -2436,18 +2438,18 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
                                 : 'bg-amber-50 text-amber-700 dark:bg-amber-950/40'
                             )}
                           >
-                            {v.status || 'published'}
+                            {v.status === 'draft' ? uiText('Draft') : v.status === 'archived' ? uiText('Archived') : uiText('Published')}
                           </span>
                         </div>
                       </div>
                       <h4 className="font-bold text-sm text-foreground">
-                        {v.title?.en || `Volume ${v.number}`}
+                        {v.title?.en || uiTemplate`Volume ${v.number}`}
                       </h4>
                       {v.title?.hi && (
                         <p className="text-xs text-muted-foreground">{v.title.hi}</p>
                       )}
                       <p className="font-mono text-[11px] text-muted-foreground mt-1">
-                        slug: /{v.slug}
+                        {uiText('slug:')} /{v.slug}
                       </p>
                       <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
                         <div className="py-1.5 px-2 rounded-lg bg-muted/30 font-semibold text-foreground flex items-center justify-between">
@@ -2576,11 +2578,11 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
                       <div className="flex items-start justify-between gap-2 mb-2">
                         <div className="flex items-center gap-1.5">
                           <span className="font-mono text-xs font-black px-2 py-0.5 rounded-md bg-brand/10 text-brand">
-                            Part {p.number}
+                            {uiTemplate`Part ${p.number}`}
                           </span>
                           {volObj && (
                             <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-700 dark:text-indigo-400">
-                              Vol {volObj.number}
+                              {uiTemplate`Vol ${volObj.number}`}
                             </span>
                           )}
                         </div>
@@ -2593,18 +2595,18 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
                                 : 'bg-amber-50 text-amber-700 dark:bg-amber-950/40'
                             )}
                           >
-                            {p.status || 'published'}
+                            {p.status === 'draft' ? uiText('Draft') : p.status === 'archived' ? uiText('Archived') : uiText('Published')}
                           </span>
                         </div>
                       </div>
                       <h4 className="font-bold text-sm text-foreground">
-                        {p.title?.en || `Part ${p.number}`}
+                        {p.title?.en || uiTemplate`Part ${p.number}`}
                       </h4>
                       {p.title?.hi && (
                         <p className="text-xs text-muted-foreground">{p.title.hi}</p>
                       )}
                       <p className="font-mono text-[11px] text-muted-foreground mt-1">
-                        slug: /{p.slug}
+                        {uiText('slug:')} /{p.slug}
                       </p>
                       <div className="mt-3 py-1.5 px-2.5 rounded-lg bg-muted/30 text-xs font-semibold text-foreground flex items-center justify-between">
                         <span>{uiText('Chapters Assigned')}:</span>
@@ -2747,7 +2749,7 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
                         : 'bg-background border-border/80 text-muted-foreground hover:bg-muted hover:text-foreground'
                     )}
                   >
-                    Vol {v.number}: {v.title?.en || `Volume ${v.number}`} ({count})
+                    {uiTemplate`Vol ${v.number}`}: {v.title?.en || uiTemplate`Volume ${v.number}`} ({count})
                   </button>
                 );
               })}
@@ -2796,7 +2798,7 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
                         : 'bg-background border-border/80 text-muted-foreground hover:bg-muted hover:text-foreground'
                     )}
                   >
-                    Part {p.number}: {p.title?.en || `Part ${p.number}`} ({count})
+                    {uiTemplate`Part ${p.number}`}: {p.title?.en || uiTemplate`Part ${p.number}`} ({count})
                   </button>
                 );
               })}
@@ -2874,12 +2876,12 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
                           <div className="flex flex-col gap-1 items-start">
                             {volumeObj && (
                               <span className="inline-flex items-center px-2 py-0.5 rounded-md font-mono text-[10px] font-bold bg-indigo-500/10 text-indigo-700 dark:text-indigo-400">
-                                Vol {volumeObj.number}: {volumeObj.title?.en || `Volume ${volumeObj.number}`}
+                                {uiTemplate`Vol ${volumeObj.number}`}: {volumeObj.title?.en || uiTemplate`Volume ${volumeObj.number}`}
                               </span>
                             )}
                             {partObj && (
                               <span className="inline-flex items-center px-2 py-0.5 rounded-md font-mono text-[10px] font-bold bg-brand/10 text-brand">
-                                Part {partObj.number}: {partObj.title?.en || `Part ${partObj.number}`}
+                                {uiTemplate`Part ${partObj.number}`}: {partObj.title?.en || uiTemplate`Part ${partObj.number}`}
                               </span>
                             )}
                             {!volumeObj && !partObj && (
@@ -2905,7 +2907,7 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
                                 : 'bg-amber-50 text-amber-700 dark:bg-amber-950/40'
                             )}
                           >
-                            {ch.status || 'published'}
+                            {ch.status === 'draft' ? uiText('Draft') : ch.status === 'archived' ? uiText('Archived') : uiText('Published')}
                           </span>
                         </td>
                         <td className="py-3 px-3 text-right">
@@ -3072,7 +3074,7 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
                               : 'bg-amber-50 text-amber-700 dark:bg-amber-950/40'
                           )}
                         >
-                          {ex.status || 'published'}
+                          {ex.status === 'draft' ? uiText('Draft') : ex.status === 'archived' ? uiText('Archived') : uiText('Published')}
                         </span>
                       </td>
                       <td className="py-3 px-3 text-right">
@@ -3433,11 +3435,11 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
                       </td>
                       <td className="py-3 px-3">
                         <span className="capitalize px-2 py-0.5 rounded text-[10px] font-bold bg-muted">
-                          {t.difficulty || 'easy'}
+                          {uiText(t.difficulty || 'easy')}
                         </span>
                       </td>
                       <td className="py-3 px-3 text-muted-foreground">
-                        {t.estimatedTime?.en || '30 mins'}
+                        {t.estimatedTime?.en || uiText('30 mins')}
                       </td>
                       <td className="py-3 px-3">
                         <span
@@ -3448,7 +3450,7 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
                               : 'bg-amber-50 text-amber-700 dark:bg-amber-950/40'
                           )}
                         >
-                          {t.status || 'published'}
+                          {t.status === 'draft' ? uiText('Draft') : t.status === 'archived' ? uiText('Archived') : uiText('Published')}
                         </span>
                       </td>
                       <td className="py-3 px-3 text-right">
@@ -3552,7 +3554,7 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
                       </td>
                       <td className="py-3 px-3">
                         <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-muted font-mono">
-                          {n.category || 'notes'}
+                          {uiText(n.category || 'notes')}
                         </span>
                       </td>
                       <td className="py-3 px-3">
@@ -3579,7 +3581,7 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
                               : 'bg-amber-50 text-amber-700 dark:bg-amber-950/40'
                           )}
                         >
-                          {n.status || 'published'}
+                          {n.status === 'draft' ? uiText('Draft') : n.status === 'archived' ? uiText('Archived') : uiText('Published')}
                         </span>
                       </td>
                       <td className="py-3 px-3 text-right">
@@ -3684,19 +3686,19 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
                       </td>
                       <td className="py-3 px-3">
                         <div className="font-semibold text-foreground">{iq.title?.en || uiText('Question')}</div>
-                        {iq.text?.en && (
+                        {(iq.text?.en || iq.text?.hi || iq.content?.en || iq.content?.hi) && (
                           <div className="text-[11px] text-muted-foreground line-clamp-1">
-                            {iq.text.en.replace(/<[^>]+>/g, '')}
+                            {questionHtmlToPlainText(iq.text || iq.content)}
                           </div>
                         )}
                       </td>
                       <td className="py-3 px-3">
                         <span className="uppercase px-2 py-0.5 rounded text-[10px] font-bold bg-muted">
-                          {iq.category || 'vvi'}
+                          {uiText(iq.category || 'vvi')}
                         </span>
                       </td>
                       <td className="py-3 px-3 capitalize">
-                        {iq.difficulty || 'medium'}
+                        {uiText(iq.difficulty || 'medium')}
                       </td>
                       <td className="py-3 px-3 font-semibold">
                         {iq.marks || 4}{uiText('M')}
@@ -3710,7 +3712,7 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
                               : 'bg-amber-50 text-amber-700 dark:bg-amber-950/40'
                           )}
                         >
-                          {iq.status || 'published'}
+                          {iq.status === 'draft' ? uiText('Draft') : iq.status === 'archived' ? uiText('Archived') : uiText('Published')}
                         </span>
                       </td>
                       <td className="py-3 px-3 text-right">
@@ -3724,7 +3726,7 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
                             <Edit2 className="size-3.5" />
                           </button>
                           <Link
-                            to={adminUrl(`important-questions/${iq._id}`)}
+                            to={adminUrl(`important-questions-legacy/${iq._id}`)}
                             className="p-1 hover:text-brand cursor-pointer text-muted-foreground"
                             title={uiText('Open Full Editor')}
                           >
@@ -3984,7 +3986,7 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
                     <option value="">{uiText('No Volume')}</option>
                     {volumes.map((v) => (
                       <option key={v._id} value={v._id}>
-                        Vol {v.number}: {v.title?.en || `Volume ${v.number}`}
+                        {uiTemplate`Vol ${v.number}`}: {v.title?.en || uiTemplate`Volume ${v.number}`}
                       </option>
                     ))}
                   </select>
@@ -4001,7 +4003,7 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
                       .filter((p) => (chapterForm.volume ? (!p.volume || String(p.volume?._id || p.volume) === String(chapterForm.volume)) : !p.volume))
                       .map((p) => (
                         <option key={p._id} value={p._id}>
-                          Part {p.number}: {p.title?.en || `Part ${p.number}`}
+                          {uiTemplate`Part ${p.number}`}: {p.title?.en || uiTemplate`Part ${p.number}`}
                         </option>
                       ))}
                   </select>
@@ -4127,7 +4129,7 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
       {/* Topic Modal */}
       {topicModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 overflow-y-auto">
-          <div className="w-full max-w-lg rounded-2xl border bg-card p-6 shadow-xl animate-in zoom-in-95 my-8">
+          <div className="w-full max-w-2xl rounded-2xl border bg-card p-6 shadow-xl animate-in zoom-in-95 my-8 max-h-[90vh] overflow-y-auto">
             <h3 className="text-base font-extrabold text-foreground mb-4">
               {editingTopicId ? uiText('Edit Topic') : uiTemplate`Add Topic to Chapter ${selectedChapter?.number}`}
             </h3>
@@ -4190,16 +4192,12 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
                 />
               </div>
 
-              <div>
-                <label className="text-xs font-bold block mb-1">{uiText('Notes / Concepts / Formulas')}</label>
-                <textarea
-                  rows={4}
-                  placeholder={uiText('Enter topic explanations, formulas, or LaTeX expressions...')}
-                  value={topicForm.notes.en}
-                  onChange={(e) => setTopicForm({ ...topicForm, notes: { ...topicForm.notes, en: e.target.value } })}
-                  className="w-full rounded-xl border border-border bg-background p-3 text-xs font-mono"
-                />
-              </div>
+              <RichL10nField
+                label={uiText('Notes / Concepts / Formulas')}
+                value={topicForm.notes}
+                onChange={(notes) => setTopicForm({ ...topicForm, notes })}
+                placeholder={uiText('Enter topic explanations, formulas, or LaTeX expressions...')}
+              />
 
               <div className="flex gap-2 justify-end pt-3 border-t">
                 <Button type="button" variant="outline" size="sm" onClick={() => setTopicModal(false)}>
@@ -4217,7 +4215,7 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
       {/* Note Modal */}
       {noteModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 overflow-y-auto">
-          <div className="w-full max-w-lg rounded-2xl border bg-card p-6 shadow-xl animate-in zoom-in-95 my-8">
+          <div className="w-full max-w-2xl rounded-2xl border bg-card p-6 shadow-xl animate-in zoom-in-95 my-8 max-h-[90vh] overflow-y-auto">
             <h3 className="text-base font-extrabold text-foreground mb-4">
               {editingNoteId ? uiText('Edit Note / Formula Sheet') : uiText('Add Note / Formula Sheet')}
             </h3>
@@ -4291,16 +4289,12 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
                 />
               </div>
 
-              <div>
-                <label className="text-xs font-bold block mb-1">{uiText('Notes Content / Formulas (HTML or LaTeX)')}</label>
-                <textarea
-                  rows={4}
-                  placeholder={uiText('Type mathematical formulas or explanations...')}
-                  value={noteForm.content.en}
-                  onChange={(e) => setNoteForm({ ...noteForm, content: { ...noteForm.content, en: e.target.value } })}
-                  className="w-full rounded-xl border border-border bg-background p-3 text-xs font-mono"
-                />
-              </div>
+              <RichL10nField
+                label={uiText('Notes Content / Formulas (Rich Text & LaTeX)')}
+                value={noteForm.content}
+                onChange={(content) => setNoteForm({ ...noteForm, content })}
+                placeholder={uiText('Type mathematical formulas or explanations...')}
+              />
 
               <div className="flex gap-2 justify-end pt-3 border-t">
                 <Button type="button" variant="outline" size="sm" onClick={() => setNoteModal(false)}>
@@ -4318,7 +4312,7 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
       {/* Important Question Modal */}
       {iqModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 overflow-y-auto">
-          <div className="w-full max-w-lg rounded-2xl border bg-card p-6 shadow-xl animate-in zoom-in-95 my-8">
+          <div className="w-full max-w-2xl rounded-2xl border bg-card p-6 shadow-xl animate-in zoom-in-95 my-8 max-h-[90vh] overflow-y-auto">
             <h3 className="text-base font-extrabold text-foreground mb-4">
               {editingIqId ? uiText('Edit Important Question') : uiText('Add Important Question')}
             </h3>
@@ -4387,28 +4381,20 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
                 </select>
               </div>
 
-              <div>
-                <label className="text-xs font-bold block mb-1">{uiText('Question Statement *')}</label>
-                <textarea
-                  rows={3}
-                  placeholder={uiText('Type question statement (supports LaTeX KaTeX math)...')}
-                  value={iqForm.text.en}
-                  onChange={(e) => setIqForm({ ...iqForm, text: { ...iqForm.text, en: e.target.value } })}
-                  className="w-full rounded-xl border border-border bg-background p-3 text-xs"
-                  required
-                />
-              </div>
+              <RichL10nField
+                label={uiText('Question Statement *')}
+                value={iqForm.text}
+                onChange={(text) => setIqForm({ ...iqForm, text })}
+                placeholder={uiText('Type question statement (supports LaTeX KaTeX math)...')}
+              />
 
-              <div>
-                <label className="text-xs font-bold block mb-1">{uiText('Step-by-Step Answer / Solution')}</label>
-                <textarea
-                  rows={3}
-                  placeholder={uiText('Type step-by-step mathematical solution...')}
-                  value={iqForm.answer.en}
-                  onChange={(e) => setIqForm({ ...iqForm, answer: { ...iqForm.answer, en: e.target.value } })}
-                  className="w-full rounded-xl border border-border bg-background p-3 text-xs"
-                />
-              </div>
+              <RichL10nField
+                label={uiText('Step-by-Step Answer / Solution')}
+                value={iqForm.answer}
+                onChange={(answer) => setIqForm({ ...iqForm, answer })}
+                placeholder={uiText('Type step-by-step mathematical solution...')}
+                minimal
+              />
 
               <div className="flex gap-2 justify-end pt-3 border-t">
                 <Button type="button" variant="outline" size="sm" onClick={() => setIqModal(false)}>
@@ -4562,7 +4548,7 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
                   <option value="">{uiText('No Parent Volume / Standalone Part')}</option>
                   {volumes.map((v) => (
                     <option key={v._id} value={v._id}>
-                      Volume {v.number}: {v.title?.en || `Volume ${v.number}`}
+                      {uiTemplate`Volume ${v.number}`}: {v.title?.en || uiTemplate`Volume ${v.number}`}
                     </option>
                   ))}
                 </select>
@@ -4648,7 +4634,7 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
                   <option value="">{uiText('No Part / Standalone Chapter')}</option>
                   {parts.map((p) => (
                     <option key={p._id} value={p._id}>
-                      Part {p.number}: {p.title?.en || `Part ${p.number}`}
+                      {uiTemplate`Part ${p.number}`}: {p.title?.en || uiTemplate`Part ${p.number}`}
                     </option>
                   ))}
                 </select>
@@ -4796,7 +4782,7 @@ export default function ReferenceBookManagerPage({ fixedBookSlug, isNcert: propI
                   <option value="">{uiText('No Volume / Standalone Chapter')}</option>
                   {volumes.map((v) => (
                     <option key={v._id} value={v._id}>
-                      Volume {v.number}: {v.title?.en || `Volume ${v.number}`}
+                      {uiTemplate`Volume ${v.number}`}: {v.title?.en || uiTemplate`Volume ${v.number}`}
                     </option>
                   ))}
                 </select>

@@ -62,5 +62,12 @@
   "{v0}. {v1}": "Data-only numbering and authored title; no interface prose",
   "/reference-solutions/": "Literal URL or route pattern; must remain unchanged in either language",
   "/class-[6-12]": "Literal URL or route pattern; must remain unchanged in either language",
-  "https://{v0}.com/...": "Literal URL or route pattern; must remain unchanged in either language"
+  "https://{v0}.com/...": "Literal URL or route pattern; must remain unchanged in either language",
+  "https://.../notes.pdf": "Literal URL, path, or account handle",
+  "https://.../cbse-class-10-maths-paper-2026.pdf": "Literal URL, path, or account handle",
+  "[{\"title\":{\"en\":\"Revision practice\"}}]": "Technical identifier or filename",
+  "part-1": "Literal URL or route pattern; must remain unchanged in either language",
+  "volume-1": "Literal URL or route pattern; must remain unchanged in either language",
+  "{v0} {v1} {v2}": "Data-only formatting template; values retain their own language",
+  "P": "Mathematical notation, unit, acronym or language selector identifier"
 }

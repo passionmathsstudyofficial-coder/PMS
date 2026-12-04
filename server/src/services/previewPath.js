@@ -1,9 +1,48 @@
-import { Book, BookClass, Chapter, ClassLevel, Exercise, Question, Subject, Topic } from '../models/index.js';
+import { Book, BookClass, Chapter, ClassLevel, Exercise, ImportantQuestion, Note, Question, Subject, Topic } from '../models/index.js';
 import { ApiError } from '../middleware/error.js';
 import { urls } from './urls.js';
 
-// Resolve saved relationships on the server so reference books use their own namespace.
+const IQ_PREVIEW_SLUGS = {
+  pyq: 'previous-year-questions',
+  sample_paper: 'cbse-sample-papers',
+  extra_questions: 'cbse-extra-questions',
+  vvi: 'vvi-questions',
+};
+
+const NOTE_PREVIEW_SLUGS = {
+  ncert_notes: 'ncert-chapter-wise-notes',
+  formula_sheet: 'maths-formula-sheets',
+  rs_aggarwal_notes: 'rs-aggarwal-formulas-notes',
+  rd_sharma_notes: 'rd-sharma-formulas-notes',
+  kc_sinha_notes: 'kc-sinha-formulas-notes',
+  ml_aggarwal_notes: 'ml-aggarwal-formulas-notes',
+  vvi_short_notes: 'vvi-questions-short-notes',
+};
+
+// Resolve saved relationships on the server so reference books and study materials use their own namespace.
 export async function previewLocation(entityType, id) {
+  if (entityType === 'Note') {
+    const doc = await Note.findById(id).lean();
+    if (!doc) throw new ApiError(404, 'Preview content no longer exists');
+    if (doc.studyClass) return { path: `/notes-formulas/note/${doc._id}`, session: doc.academicSession };
+    const cls = doc.class ? await ClassLevel.findById(doc.class).select('number slug').lean() : null;
+    if (cls) {
+      const catSlug = NOTE_PREVIEW_SLUGS[doc.category] || 'ncert-chapter-wise-notes';
+      return { path: `/notes/${catSlug}/class-${cls.number}`, session: doc.academicSession };
+    }
+    return {};
+  }
+  if (entityType === 'ImportantQuestion') {
+    const doc = await ImportantQuestion.findById(id).lean();
+    if (!doc) throw new ApiError(404, 'Preview content no longer exists');
+    if (doc.studyClass) return { path: `/important-questions/question/${doc._id}`, session: doc.academicSession };
+    const cls = doc.class ? await ClassLevel.findById(doc.class).select('number slug').lean() : null;
+    if (cls) {
+      const catSlug = IQ_PREVIEW_SLUGS[doc.category] || 'vvi-questions';
+      return { path: `/study-materials/${catSlug}/class-${cls.number}`, session: doc.academicSession };
+    }
+    return {};
+  }
   const Model = { Chapter, Exercise, Question, Topic }[entityType];
   if (!Model) return {};
   const doc = await Model.findById(id).lean();

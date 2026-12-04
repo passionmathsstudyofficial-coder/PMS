@@ -115,6 +115,18 @@ function applyOverride(doc, override, entityType) {
   return true;
 }
 
+async function applyOverrideToList(Model, items, override, entityType, populateSpec = []) {
+  if (!override || override.entityType !== entityType || !Array.isArray(items)) return items;
+  const idx = items.findIndex((item) => String(item._id) === String(override.id));
+  if (idx < 0) return items;
+  const draft = Model.hydrate(items[idx]);
+  applyOverride(draft, override, entityType);
+  if (populateSpec.length) await draft.populate(populateSpec);
+  const next = [...items];
+  next[idx] = draft.toObject();
+  return next;
+}
+
 function previewTarget(override, entityType, scope) {
   return override?.entityType === entityType ? { ...scope, _id: override.id } : scope;
 }
@@ -476,7 +488,7 @@ async function findClassBySegment(segment, preview) {
     .lean();
 }
 
-async function resolveStudyMaterialsPath(segments, { preview, page, limit, session, terms, home }) {
+async function resolveStudyMaterialsPath(segments, { preview, page, limit, session, override, terms, home }) {
   const vis = (Model, isPreview, extra = {}) => sessionVis(Model, isPreview, extra, session);
   const smCrumb = { label: { hi: 'अध्ययन सामग्री', en: 'Study Materials' }, url: urls.studyMaterials() };
   const [classes, sessions] = await Promise.all([
@@ -588,6 +600,7 @@ async function resolveStudyMaterialsPath(segments, { preview, page, limit, sessi
         ...solvedQuestions.map((q) => q.year),
       ].filter(Boolean).map(Number))
     ).sort((a, b) => b - a);
+    const resolvedSolvedQuestions = await applyOverrideToList(ImportantQuestion, solvedQuestions, override, 'ImportantQuestion', [{ path: 'class', select: 'number name slug' }, { path: 'chapter', select: 'number title slug' }, ...blockPopulate(), ...studyMediaPopulate]);
     return {
       type: 'pyq',
       data: {
@@ -598,7 +611,7 @@ async function resolveStudyMaterialsPath(segments, { preview, page, limit, sessi
         currentSession,
         examinationYears: examYears,
         papers: papers.map(formatResource),
-        officialPapers: solvedQuestions.filter(q => Boolean(q.pdfUrl)).map(q => ({
+        officialPapers: resolvedSolvedQuestions.filter(q => Boolean(q.pdfUrl)).map(q => ({
           _id: q._id,
           pdfUrl: q.pdfUrl,
           paperDisplayTitle: q.paperDisplayTitle,
@@ -610,7 +623,7 @@ async function resolveStudyMaterialsPath(segments, { preview, page, limit, sessi
           board: q.board,
           year: q.year,
         })),
-        solvedQuestions: solvedQuestions.map((q) => ({
+        solvedQuestions: resolvedSolvedQuestions.map((q) => ({
           ...q,
           attachments: cleanAttachments(q.attachments),
           blocks: cleanBlocks(q.blocks),
@@ -658,6 +671,7 @@ async function resolveStudyMaterialsPath(segments, { preview, page, limit, sessi
       ].filter(Boolean).map(Number))
     ).sort((a, b) => b - a);
 
+    const resolvedSampleQuestions = await applyOverrideToList(ImportantQuestion, sampleQuestions, override, 'ImportantQuestion', [{ path: 'chapter', select: 'number title slug' }, ...blockPopulate(), ...studyMediaPopulate]);
     return {
       type: 'samplePapers',
       data: {
@@ -668,7 +682,7 @@ async function resolveStudyMaterialsPath(segments, { preview, page, limit, sessi
         currentSession,
         examinationYears: examYears,
         papers: samplePapers.map(formatResource),
-        officialPapers: sampleQuestions.filter(q => Boolean(q.pdfUrl)).map(q => ({
+        officialPapers: resolvedSampleQuestions.filter(q => Boolean(q.pdfUrl)).map(q => ({
           _id: q._id,
           pdfUrl: q.pdfUrl,
           paperDisplayTitle: q.paperDisplayTitle,
@@ -679,7 +693,7 @@ async function resolveStudyMaterialsPath(segments, { preview, page, limit, sessi
           paperSet: q.paperSet,
           year: q.year,
         })),
-        questions: sampleQuestions.map(q => ({ ...q, attachments: cleanAttachments(q.attachments), blocks: cleanBlocks(q.blocks) })),
+        questions: resolvedSampleQuestions.map(q => ({ ...q, attachments: cleanAttachments(q.attachments), blocks: cleanBlocks(q.blocks) })),
         markingSchemes: markingSchemes.map(formatResource),
         categories: STUDY_MATERIAL_CATEGORIES,
       },
@@ -713,6 +727,7 @@ async function resolveStudyMaterialsPath(segments, { preview, page, limit, sessi
         .lean(),
     ]);
 
+    const resolvedExtraQuestions = await applyOverrideToList(ImportantQuestion, extraQuestions, override, 'ImportantQuestion', [{ path: 'class', select: 'number name slug' }, { path: 'chapter', select: 'number title slug' }, ...blockPopulate(), ...studyMediaPopulate]);
     return {
       type: 'extraQuestions',
       data: {
@@ -722,7 +737,7 @@ async function resolveStudyMaterialsPath(segments, { preview, page, limit, sessi
         academicSessions: activeSessions,
         currentSession,
         chapters,
-        questions: extraQuestions.map((q) => ({
+        questions: resolvedExtraQuestions.map((q) => ({
           ...q,
           attachments: cleanAttachments(q.attachments),
           blocks: cleanBlocks(q.blocks),
@@ -760,6 +775,7 @@ async function resolveStudyMaterialsPath(segments, { preview, page, limit, sessi
         .lean(),
     ]);
 
+    const resolvedVviQuestions = await applyOverrideToList(ImportantQuestion, vviQuestions, override, 'ImportantQuestion', [{ path: 'class', select: 'number name slug' }, { path: 'chapter', select: 'number title slug' }, ...blockPopulate(), ...studyMediaPopulate]);
     return {
       type: 'vviQuestions',
       data: {
@@ -769,7 +785,7 @@ async function resolveStudyMaterialsPath(segments, { preview, page, limit, sessi
         academicSessions: activeSessions,
         currentSession,
         chapters,
-        questions: vviQuestions.map((q) => ({
+        questions: resolvedVviQuestions.map((q) => ({
           ...q,
           attachments: cleanAttachments(q.attachments),
           blocks: cleanBlocks(q.blocks),
@@ -851,7 +867,7 @@ async function resolveStudyMaterialsPath(segments, { preview, page, limit, sessi
   };
 }
 
-async function resolveNotesPath(segments, { preview, page, limit, session, terms, home }) {
+async function resolveNotesPath(segments, { preview, page, limit, session, override, terms, home }) {
   const vis = (Model, isPreview, extra = {}) => sessionVis(Model, isPreview, extra, session);
   const notesCrumb = { label: { hi: 'गणित नोट्स व सूत्र', en: 'Maths Notes & Formulas' }, url: '/notes/ncert-chapter-wise-notes' };
   const [classes, sessions] = await Promise.all([
@@ -894,6 +910,7 @@ async function resolveNotesPath(segments, { preview, page, limit, session, terms
         .lean(),
     ]);
 
+    const resolvedNotes = await applyOverrideToList(Note, notes, override, 'Note', [{ path: 'chapter', select: 'number title slug' }, ...studyMediaPopulate, { path: 'video', select: VIDEO_SELECT }]);
     return {
       type: 'ncertNotes',
       data: {
@@ -902,7 +919,7 @@ async function resolveNotesPath(segments, { preview, page, limit, session, terms
         academicSessions: activeSessions,
         currentSession,
         chapters,
-        notes,
+        notes: resolvedNotes,
         resources: resources.map(formatResource),
       },
       breadcrumbs: [home, notesCrumb, { label: { hi: 'NCERT अध्याय-वार नोट्स', en: 'NCERT Chapter-wise Notes' }, url: '/notes/ncert-chapter-wise-notes' }],
@@ -939,6 +956,7 @@ async function resolveNotesPath(segments, { preview, page, limit, session, terms
       { symbol: '\\int, \\frac{d}{dx}', name: { en: 'Calculus Operators', hi: 'कैलकुलस संकारक' }, approx: '\\text{Integral & Derivative}', use: { en: 'Higher Secondary Maths', hi: 'कक्षा 11 व 12 गणित' } },
     ];
 
+    const resolvedFormulaNotes = await applyOverrideToList(Note, formulaNotes, override, 'Note', [{ path: 'chapter', select: 'number title slug' }, ...studyMediaPopulate, { path: 'video', select: VIDEO_SELECT }]);
     return {
       type: 'formulaSheets',
       data: {
@@ -947,7 +965,7 @@ async function resolveNotesPath(segments, { preview, page, limit, session, terms
         academicSessions: activeSessions,
         currentSession,
         chapters,
-        formulaNotes,
+        formulaNotes: resolvedFormulaNotes,
         resources: resources.map(formatResource),
         symbols,
       },
@@ -989,6 +1007,7 @@ async function resolveNotesPath(segments, { preview, page, limit, session, terms
         .lean(),
     ]);
 
+    const resolvedBookNotes = await applyOverrideToList(Note, bookNotes, override, 'Note', [...studyMediaPopulate, { path: 'video', select: VIDEO_SELECT }]);
     return {
       type: 'referenceBookNotes',
       data: {
@@ -1000,7 +1019,7 @@ async function resolveNotesPath(segments, { preview, page, limit, session, terms
         academicSessions: activeSessions,
         currentSession,
         chapters,
-        notes: bookNotes,
+        notes: resolvedBookNotes,
         resources: resources.map(formatResource),
       },
       breadcrumbs: [home, notesCrumb, { label: { hi: `${bookTitle} सूत्र व नोट्स`, en: `${bookTitle} Formulas & Notes` }, url: `/notes/${subCategory}` }],
@@ -1032,6 +1051,10 @@ async function resolveNotesPath(segments, { preview, page, limit, session, terms
         .lean(),
     ]);
 
+    const [resolvedShortNotes, resolvedVviShortQuestions] = await Promise.all([
+      applyOverrideToList(Note, shortNotes, override, 'Note', [{ path: 'chapter', select: 'number title slug' }, ...studyMediaPopulate, { path: 'video', select: VIDEO_SELECT }]),
+      applyOverrideToList(ImportantQuestion, questions, override, 'ImportantQuestion', [{ path: 'class', select: 'number name slug' }, { path: 'chapter', select: 'number title slug' }, ...blockPopulate(), ...studyMediaPopulate]),
+    ]);
     return {
       type: 'vviShortNotes',
       data: {
@@ -1040,8 +1063,8 @@ async function resolveNotesPath(segments, { preview, page, limit, session, terms
         academicSessions: activeSessions,
         currentSession,
         chapters,
-        shortNotes,
-        questions: questions.map((q) => ({
+        shortNotes: resolvedShortNotes,
+        questions: resolvedVviShortQuestions.map((q) => ({
           ...q,
           attachments: cleanAttachments(q.attachments),
           blocks: cleanBlocks(q.blocks),
@@ -1503,11 +1526,15 @@ async function resolveReferenceSolutionsPath(segments, { preview, page, limit, s
         .lean(),
       ImportantQuestion.find(vis(ImportantQuestion, preview, { $or: [{ chapter: chapter._id }, { book: dbBookDoc._id, class: cls._id, chapter: null }] }))
         .sort({ sortOrder: 1, createdAt: -1 })
-        .select('title number slug text answer marks difficulty questionType category mcqOptions attachments image')
-        .populate([{ path: 'image', select: MEDIA_SELECT }])
+        .select('title number slug text content answer marks difficulty questionType category mcqOptions extractedQuestions blocks languageMode attachments image')
+        .populate([{ path: 'image', select: MEDIA_SELECT }, ...blockPopulate()])
         .lean(),
     ]);
 
+    const [resolvedRefNotes, resolvedRefIqs] = await Promise.all([
+      applyOverrideToList(Note, notes, override, 'Note', [{ path: 'pdfFile', select: MEDIA_SELECT }, { path: 'image', select: MEDIA_SELECT }]),
+      applyOverrideToList(ImportantQuestion, importantQuestions, override, 'ImportantQuestion', [{ path: 'image', select: MEDIA_SELECT }, ...blockPopulate()]),
+    ]);
     return {
       type: 'referenceSolutions',
       data: {
@@ -1518,8 +1545,8 @@ async function resolveReferenceSolutionsPath(segments, { preview, page, limit, s
         chapter,
         exercises: chapterExercises,
         topics,
-        notes,
-        importantQuestions,
+        notes: resolvedRefNotes,
+        importantQuestions: resolvedRefIqs.map((iq) => ({ ...iq, blocks: cleanBlocks(iq.blocks || []) })),
         resources: resources.map(formatResource),
         siblingChapters,
         prev: prevChapter ? { label: prevChapter.title, url: urls.referenceChapter(book, cls, prevChapter) } : null,
@@ -1797,12 +1824,12 @@ export async function resolvePath(pathname, { preview = false, page = 1, limit =
 
   if (segments[0] === 'study-materials') {
     const key = segments.length > 1 ? `study-materials/${segments[1]}` : 'study-materials';
-    return attachLanding(await resolveStudyMaterialsPath(segments, { preview, page, limit, session: effectiveSession, terms, home }), key, preview, override);
+    return attachLanding(await resolveStudyMaterialsPath(segments, { preview, page, limit, session: effectiveSession, override, terms, home }), key, preview, override);
   }
 
   if (segments[0] === 'notes' || segments[0] === 'revision-notes') {
     const key = `notes/${segments[1] || 'ncert-chapter-wise-notes'}`;
-    return attachLanding(await resolveNotesPath(segments, { preview, page, limit, session: effectiveSession, terms, home }), key, preview, override);
+    return attachLanding(await resolveNotesPath(segments, { preview, page, limit, session: effectiveSession, override, terms, home }), key, preview, override);
   }
 
   if (segments[0] === 'state-boards') {
@@ -2101,22 +2128,14 @@ export async function resolvePath(pathname, { preview = false, page = 1, limit =
         .lean(),
       ImportantQuestion.countDocuments(filter),
     ]);
-    if (override?.entityType === 'ImportantQuestion') {
-      const index = items.findIndex(item => String(item._id) === String(override.id));
-      if (index >= 0) {
-        const draft = ImportantQuestion.hydrate(items[index]);
-        applyOverride(draft, override, 'ImportantQuestion');
-        await draft.populate([...studyMediaPopulate, ...blockPopulate(), chPop]);
-        items[index] = draft.toObject();
-      }
-    }
+    const resolvedItems = await applyOverrideToList(ImportantQuestion, items, override, 'ImportantQuestion', [...studyMediaPopulate, ...blockPopulate(), chPop]);
     const label = term(terms, 'importantQuestions');
     return {
       type: 'importantQuestions',
       data: {
         class: cls,
         subject,
-        items: items.map((iq) => ({
+        items: resolvedItems.map((iq) => ({
           ...iq,
           attachments: cleanAttachments(iq.attachments),
           blocks: cleanBlocks(iq.blocks),

@@ -5,13 +5,13 @@ import { toast } from '@/lib/notifications.jsx';
 import { api, errorMessage, get } from '@/lib/api';
 
 export const RESOURCES = {
-  'study-classes': { endpoint: '/study-classes', singular: 'Class', plural: 'Classes', entityType: 'StudyClass' },
-  'study-chapters': { endpoint: '/study-chapters', singular: 'Chapter', plural: 'Chapters', entityType: 'StudyChapter' },
-  'study-topics': { endpoint: '/study-topics', singular: 'Topic', plural: 'Topics', entityType: 'StudyTopic' },
-  'question-categories': { endpoint: '/question-categories', singular: 'Question category', plural: 'Question categories', entityType: 'QuestionCategory' },
-  'question-sets': { endpoint: '/question-sets', singular: 'Question set', plural: 'Question sets', entityType: 'QuestionSet' },
-  'book-classes': { endpoint: '/book-classes', singular: 'Book class', plural: 'Book classes', entityType: 'BookClass' },
-  'book-parts': { endpoint: '/book-parts', singular: 'Volume / Part', plural: 'Volumes & Parts', entityType: 'BookPart' },
+  'study-classes': { endpoint: '/study-classes', get singular() { return uiText("Class"); }, get plural() { return uiText("Classes"); }, entityType: 'StudyClass' },
+  'study-chapters': { endpoint: '/study-chapters', get singular() { return uiText("Chapter"); }, get plural() { return uiText("Chapters"); }, entityType: 'StudyChapter' },
+  'study-topics': { endpoint: '/study-topics', get singular() { return uiText("Topic"); }, get plural() { return uiText("Topics"); }, entityType: 'StudyTopic' },
+  'question-categories': { endpoint: '/question-categories', get singular() { return uiText("Question category"); }, get plural() { return uiText("Question categories"); }, entityType: 'QuestionCategory' },
+  'question-sets': { endpoint: '/question-sets', get singular() { return uiText("Question set"); }, get plural() { return uiText("Question sets"); }, entityType: 'QuestionSet' },
+  'book-classes': { endpoint: '/book-classes', get singular() { return uiText("Book class"); }, get plural() { return uiText("Book classes"); }, entityType: 'BookClass' },
+  'book-parts': { endpoint: '/book-parts', get singular() { return uiText("Volume / Part"); }, get plural() { return uiText("Volumes & Parts"); }, entityType: 'BookPart' },
   classes: { endpoint: '/classes', get singular() { return uiText("Class"); }, get plural() { return uiText("Classes"); }, entityType: 'Class' },
   subjects: { endpoint: '/subjects', get singular() { return uiText("Subject"); }, get plural() { return uiText("Subjects"); }, entityType: 'Subject' },
   chapters: { endpoint: '/chapters', get singular() { return uiText("अध्याय (Chapter)"); }, get plural() { return uiText("Chapters"); }, entityType: 'Chapter' },

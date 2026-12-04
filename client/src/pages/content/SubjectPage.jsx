@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { uiText } from '@/lib/uiLanguage.js';
+import { uiTemplate, uiText } from '@/lib/uiLanguage.js';
 import { useUiLanguage } from '@/lib/useUiTranslation.jsx';
 import { ArrowRight, BookOpen, Layers, ListOrdered, NotebookPen, Star } from 'lucide-react';
 import { Link } from 'react-router';
@@ -176,7 +176,7 @@ export default function SubjectPage({ data, breadcrumbs }) {
                       <div className="flex items-center justify-between pb-3 mb-4 border-b">
                         <div className="flex items-center gap-3">
                           <span className="inline-flex items-center justify-center size-8 rounded-lg bg-brand/10 text-brand font-bold text-sm">
-                            V{group.volume.number}
+                            {uiTemplate`V${group.volume.number}`}
                           </span>
                           <div>
                             <h3 className="text-lg font-bold text-foreground">

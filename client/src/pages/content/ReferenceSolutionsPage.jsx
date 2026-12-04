@@ -26,6 +26,9 @@ import { LanguageNotice } from '@/components/content/LanguageNotice.jsx';
 import { PdfViewerDialog } from '@/components/content/PdfViewerDialog.jsx';
 import { QuestionCard } from '@/components/content/QuestionCard.jsx';
 import { RichContent } from '@/components/content/RichContent.jsx';
+import { SolutionRenderer } from '@/components/content/SolutionRenderer.jsx';
+import { QuestionPaperContent } from '@/components/content/QuestionPaperContent.jsx';
+import { getEffectiveExtractedQuestions } from '@/lib/questionClassifier.js';
 import { YouTubeEmbed } from '@/components/content/YouTubeEmbed.jsx';
 import { StudySidebar } from '@/components/site/StudySidebar.jsx';
 import { EmptyState } from '@/components/site/States.jsx';
@@ -298,7 +301,7 @@ export default function ReferenceSolutionsPage({ data, breadcrumbs, path, previe
                         <Link to={ch.url} className="group">
                           <span className="text-xs font-bold text-brand uppercase">{uiText("Chapter")}{' '}{ch.number}</span>
                           <h4 className="font-heading text-sm font-bold text-foreground group-hover:text-brand">
-                            {cleanChTitle(t(ch.title)) || cleanChTitle(ch.title?.en) || cleanChTitle(ch.title?.hi) || `Chapter ${ch.number}`}
+                            {cleanChTitle(t(ch.title)) || cleanChTitle(ch.title?.en) || cleanChTitle(ch.title?.hi) || uiTemplate`Chapter ${ch.number}`}
                           </h4>
                         </Link>
                         <div className="flex gap-2">
@@ -548,7 +551,7 @@ export default function ReferenceSolutionsPage({ data, breadcrumbs, path, previe
           <Link to={ch.url} className="group">
             <span className="text-xs font-bold text-brand uppercase">{uiText("Chapter")}{' '}{ch.number}</span>
             <h3 className="font-heading text-base font-bold text-foreground group-hover:text-brand">
-              {cleanChTitle(t(ch.title)) || cleanChTitle(ch.title?.en) || cleanChTitle(ch.title?.hi) || `Chapter ${ch.number}`}
+              {cleanChTitle(t(ch.title)) || cleanChTitle(ch.title?.en) || cleanChTitle(ch.title?.hi) || uiTemplate`Chapter ${ch.number}`}
             </h3>
           </Link>
 
@@ -769,7 +772,7 @@ export default function ReferenceSolutionsPage({ data, breadcrumbs, path, previe
               {topics.length > 0 && <section className="space-y-3">
                 <h2 className="font-heading text-lg font-bold">{uiText("Topics")}</h2>
                 {topics.map(topic => <details key={topic._id} id={topic.slug} className="scroll-mt-24 rounded-xl border bg-card p-4">
-                  <summary className="cursor-pointer font-semibold">{t(topic.title) || `Topic ${topic.number}`}</summary>
+                  <summary className="cursor-pointer font-semibold">{t(topic.title) || uiTemplate`Topic ${topic.number}`}</summary>
                   <div className="mt-4 space-y-3">
                     <p>{t(topic.shortDescription)}</p>
                     {(topic.featuredImage || topic.image) && <Figure media={topic.featuredImage || topic.image} />}
@@ -826,25 +829,35 @@ export default function ReferenceSolutionsPage({ data, breadcrumbs, path, previe
                   </div>
                   <div className="space-y-4">
                     {importantQuestions.map((iq) => (
-                      <div key={iq._id} className="rounded-xl border bg-muted/20 p-4 space-y-3">
-                        <div className="flex items-center justify-between">
-                          <span className="font-heading text-xs font-extrabold text-brand uppercase">{uiText("Question")} {iq.number || ''}</span>
-                          <div className="flex items-center gap-1.5">
-                            {iq.marks && <Chip tone="brand">{iq.marks}M</Chip>}
-                            {iq.difficulty && <Chip>{iq.difficulty}</Chip>}
-                          </div>
-                        </div>
-                        {iq.title && <h3 className="font-heading text-sm font-bold">{t(iq.title)}</h3>}
-                        {iq.text && <RichContent html={t(iq.text)} />}
-                        {iq.answer && (
-                          <details className="rounded-lg border bg-background p-3 text-xs">
-                            <summary className="font-bold text-brand cursor-pointer">{uiText("View Solution / Explanation")}</summary>
-                            <div className="mt-2 pt-2 border-t">
-                              <RichContent html={t(iq.answer)} />
+                      getEffectiveExtractedQuestions(iq, t(iq.content || iq.text, iq.languageMode)).length > 0 ? (
+                        <QuestionPaperContent
+                          key={iq._id}
+                          questions={[iq]}
+                          pageType={iq.category || 'vvi'}
+                          paperLabel={t(book?.title) || 'Important Question'}
+                        />
+                      ) : (
+                        <div key={iq._id} className="rounded-xl border bg-muted/20 p-4 space-y-3">
+                          <div className="flex items-center justify-between">
+                            <span className="font-heading text-xs font-extrabold text-brand uppercase">{uiText("Question")} {iq.number || ''}</span>
+                            <div className="flex items-center gap-1.5">
+                              {iq.marks && <Chip tone="brand">{iq.marks}{uiText('M')}</Chip>}
+                              {iq.difficulty && <Chip>{iq.difficulty}</Chip>}
                             </div>
-                          </details>
-                        )}
-                      </div>
+                          </div>
+                          {iq.title && <h3 className="font-heading text-sm font-bold">{t(iq.title)}</h3>}
+                          {(iq.text || iq.content) && <RichContent html={t(iq.text || iq.content, iq.languageMode)} />}
+                          {(iq.blocks?.length > 0 || iq.answer) && (
+                            <details className="rounded-lg border bg-background p-3 text-xs">
+                              <summary className="font-bold text-brand cursor-pointer">{uiText("View Solution / Explanation")}</summary>
+                              <div className="mt-2 pt-2 border-t space-y-3">
+                                {iq.blocks?.length > 0 && <SolutionRenderer blocks={iq.blocks} languageMode={iq.languageMode} />}
+                                {iq.answer && <RichContent html={t(iq.answer, iq.languageMode)} />}
+                              </div>
+                            </details>
+                          )}
+                        </div>
+                      )
                     ))}
                   </div>
                 </section>

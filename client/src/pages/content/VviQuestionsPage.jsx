@@ -1,4 +1,5 @@
 import { QuestionPaperContent } from '@/components/content/QuestionPaperContent.jsx';
+import { countQuestionItems, filterExtractedQuestionsByType } from '@/lib/questionClassifier.js';
 import { StudyArticleContent } from '@/components/content/StudyArticleContent.jsx';
 import { useState } from 'react';
 import { Link } from 'react-router';
@@ -55,23 +56,16 @@ export default function VviQuestionsPage({ data, breadcrumbs }) {
     setActivePdfTitle(title);
   };
 
-  const filteredQuestions = questions.filter((q) => {
+  const chapterFiltered = questions.filter((q) => {
     if (selectedChapter !== 'all' && q.chapter && String(q.chapter._id || q.chapter) !== selectedChapter) return false;
-    if (selectedType === 'all') return true;
-    if (selectedType === 'vsa') {
-      return q.questionType === 'vsa' || q.marks === 1 || q.marks === 2;
-    }
-    if (selectedType === 'short') {
-      return q.questionType === 'short' || q.questionType === 'short_answer' || q.marks === 2 || q.marks === 3;
-    }
-    if (selectedType === 'long') {
-      return q.questionType === 'long' || q.questionType === 'long_answer' || (q.marks >= 4 && q.questionType !== 'case_study');
-    }
-    if (selectedType === 'case_study') {
-      return q.questionType === 'case_study' || q.questionType === 'case_based';
-    }
-    return q.questionType === selectedType;
+    return true;
   });
+  const filteredQuestions = filterExtractedQuestionsByType(
+    chapterFiltered,
+    selectedType,
+    (q) => t(q.content || q.text, q.languageMode),
+  );
+  const totalQuestionCount = countQuestionItems(filteredQuestions, (q) => t(q.content || q.text, q.languageMode));
 
   return (
     <>
@@ -167,8 +161,8 @@ export default function VviQuestionsPage({ data, breadcrumbs }) {
                 {[
                   { id: 'all', label: uiText('All') },
                   { id: 'vsa', label: uiText('VSA (1–2M)') },
-                  { id: 'short', label: uiText('Short (2–3M)') },
-                  { id: 'long', label: uiText('Long (5M)') },
+                  { id: 'short', label: uiText('Short (3M)') },
+                  { id: 'long', label: uiText('Long (4–6M)') },
                   { id: 'case_study', label: uiText('Case Study') },
                 ].map((type) => (
                   <button
@@ -190,7 +184,7 @@ export default function VviQuestionsPage({ data, breadcrumbs }) {
           </div>
 
           <div className="text-xs font-medium text-muted-foreground">
-            <span>{uiText("Showing")} <strong>{filteredQuestions.length}</strong> {uiText("VVI Questions")}</span>
+            <span>{uiText("Showing")} <strong>{totalQuestionCount}</strong> {uiText("VVI Questions")}</span>
           </div>
         </div>
 

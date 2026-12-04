@@ -7,6 +7,7 @@ import { MediaPicker } from '../media/MediaPicker.jsx';
 import { resolveMediaUrl } from '@/lib/media';
 import { MathNode, mathContent } from './MathNode.js';
 import { prepareRichHtml } from '@/components/content/mathContent.js';
+import { looksLikeMarkdown, markdownTextToHtml } from '../../../../../shared/markdownHtml.js';
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { TableKit } from '@tiptap/extension-table';
@@ -244,7 +245,16 @@ export default function RichTextEditor({ value, onChange, placeholder, ariaLabel
     editorProps: {
       handlePaste: (_view, event) => {
         const math = extractMathFromClipboard(event);
-        if (!math) return false;
+        if (!math) {
+          const htmlClip = event.clipboardData?.getData('text/html') || '';
+          const plainClip = event.clipboardData?.getData('text/plain') || '';
+          const hasStructuredHtml = /<(?:h[1-6]|ul|ol|li|strong|b|em|i|table|hr|blockquote)\b/i.test(htmlClip);
+          if (plainClip && (!htmlClip || !hasStructuredHtml) && looksLikeMarkdown(plainClip)) {
+            editor.commands.insertContent(markdownTextToHtml(plainClip));
+            return true;
+          }
+          return false;
+        }
         editor.commands.insertContent(mathContent(math.latex, math.display));
         return true;
       },

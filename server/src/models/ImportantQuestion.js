@@ -96,6 +96,8 @@ const importantQuestionSchema = new mongoose.Schema(
         solutionHtml: { type: mongoose.Schema.Types.Mixed, default: '' },
         needsReview: { type: Boolean, default: false },
         confidence: { type: String, default: 'high' },
+        manualMarks: { type: Boolean, default: false },
+        manualType: { type: Boolean, default: false },
       },
     ],
     featured: { type: Boolean, default: false },

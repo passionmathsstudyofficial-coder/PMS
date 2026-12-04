@@ -162,9 +162,9 @@ function TopicQuestionsField({ value = [], onChange }) {
                 <NumberField label={uiText("Marks")} value={item.marks || 1} onChange={(marks) => update(index, { marks })} min={1} max={20} />
               </div>
 
-              <L10nField label={uiText("Question Text")} value={item.question} onChange={(question) => update(index, { question })} placeholder={uiText("State the question...")} />
-              <L10nField label={uiText("Hint (Optional)")} value={item.hint} onChange={(hint) => update(index, { hint })} placeholder={uiText("Helpful hint for students...")} />
-              <L10nField label={uiText("Final Answer")} value={item.answer} onChange={(answer) => update(index, { answer })} placeholder={uiText("e.g. x = 2 or x = 3")} />
+              <RichL10nField label={uiText("Question Text")} value={item.question} onChange={(question) => update(index, { question })} placeholder={uiText("State the question...")} minimal />
+              <RichL10nField label={uiText("Hint (Optional)")} value={item.hint} onChange={(hint) => update(index, { hint })} placeholder={uiText("Helpful hint for students...")} minimal />
+              <RichL10nField label={uiText("Final Answer")} value={item.answer} onChange={(answer) => update(index, { answer })} placeholder={uiText("e.g. x = 2 or x = 3")} minimal />
               <RichL10nField label={uiText("Step-by-Step Solution")} value={item.solution} onChange={(solution) => update(index, { solution })} />
             </div>
           </li>

@@ -1,14 +1,18 @@
 import { Link, useSearchParams } from 'react-router';
 import { Breadcrumbs } from '@/components/site/Breadcrumbs.jsx';
 import { RichContent } from '@/components/content/RichContent.jsx';
+import { QuestionPaperContent } from '@/components/content/QuestionPaperContent.jsx';
+import { getEffectiveExtractedQuestions } from '@/lib/questionClassifier.js';
 import { MathFormula } from '@/components/content/MathFormula.jsx';
 import { SolutionRenderer } from '@/components/content/SolutionRenderer.jsx';
 import { Figure } from '@/components/content/Figure.jsx';
 import { resolveMediaUrl } from '@/lib/media';
-import { uiText } from '@/lib/uiLanguage.js';
+import { uiTemplate, uiText } from '@/lib/uiLanguage.js';
+import { useUiLanguage } from '@/lib/useUiTranslation.jsx';
 import { useL10n } from '@/lib/i18n';
 
 export default function StudyCmsPublicPage({ data, breadcrumbs, preview }) {
+  useUiLanguage();
   const t = useL10n();
   const [params, setParams] = useSearchParams();
   const { record, groups, kind, title } = data;
@@ -36,9 +40,18 @@ export default function StudyCmsPublicPage({ data, breadcrumbs, preview }) {
           {[(record.board || 'CBSE') + (record.year ? ` ${record.year}` : ''), record.examType, record.marks != null && `${record.marks} marks`].filter(Boolean).join(' · ')}
         </p>}
         <RichContent html={t(record.introduction)} />
-        <RichContent html={t(record.text || record.content)} />
-        {record.attachments?.filter(item => item.media?.url).map(item => <Figure key={item._id} media={item.media}
-          alt={t(item.alt || item.media.alt)} caption={t(item.caption)} />)}
+        {kind === 'question' && getEffectiveExtractedQuestions(record, t(record.content || record.text, record.languageMode)).length > 0 ? (
+          <QuestionPaperContent questions={[record]} pageType={record.category || 'vvi'} />
+        ) : (
+          <>
+            <RichContent html={t(record.text || record.content)} />
+            {record.attachments?.filter(item => item.media?.url).map(item => <Figure key={item._id} media={item.media}
+              alt={t(item.alt || item.media.alt)} caption={t(item.caption)} />)}
+            {record.blocks?.length > 0 && <SolutionRenderer blocks={record.blocks} languageMode={record.languageMode} />}
+            <RichContent html={t(record.answer)} />
+            <RichContent html={t(record.markingScheme)} />
+          </>
+        )}
         {record.mcqOptions?.length > 0 && record.questionType === 'mcq' && <>
           <ol className="list-[upper-alpha] space-y-2 pl-8">
             {record.mcqOptions.map((option, index) => <li key={option._id || index}><RichContent html={t(option.text)} /></li>)}
@@ -49,9 +62,6 @@ export default function StudyCmsPublicPage({ data, breadcrumbs, preview }) {
             <RichContent html={t(record.explanation)} />
           </details>
         </>}
-        {record.blocks?.length > 0 && <SolutionRenderer blocks={record.blocks} languageMode={record.languageMode} />}
-        <RichContent html={t(record.answer)} />
-        <RichContent html={t(record.markingScheme)} />
         {record.formulas?.map((formula, index) => <section className="overflow-x-auto rounded-lg border p-4" key={formula._id || index}>
           <h2 className="font-semibold">{t(formula.title)}</h2>
           <MathFormula latex={formula.latex} />
@@ -72,10 +82,10 @@ export default function StudyCmsPublicPage({ data, breadcrumbs, preview }) {
         </ul>
       </section>)}
       {groups.length > 0 && !groups.some(group => group.total) && <p className="text-muted-foreground">{uiText('No published content is available here yet.')}</p>}
-      {pages > 1 && <nav className="flex items-center gap-4" aria-label="Page navigation">
-        <button type="button" className="rounded-md border px-3 py-2 disabled:opacity-50" disabled={page <= 1} onClick={() => changePage(page - 1)}>Previous</button>
-        <span>Page {page} of {pages}</span>
-        <button type="button" className="rounded-md border px-3 py-2 disabled:opacity-50" disabled={page >= pages} onClick={() => changePage(page + 1)}>Next</button>
+      {pages > 1 && <nav className="flex items-center gap-4" aria-label={uiText("Page navigation")}>
+        <button type="button" className="rounded-md border px-3 py-2 disabled:opacity-50" disabled={page <= 1} onClick={() => changePage(page - 1)}>{uiText("Previous")}</button>
+        <span>{uiTemplate`Page ${page} of ${pages}`}</span>
+        <button type="button" className="rounded-md border px-3 py-2 disabled:opacity-50" disabled={page >= pages} onClick={() => changePage(page + 1)}>{uiText("Next")}</button>
       </nav>}
     </main>
   );

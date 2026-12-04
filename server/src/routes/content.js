@@ -7,6 +7,7 @@ import { cache } from '../lib/cache.js';
 import express from 'express';
 import { driveDocument, normalizeDocumentUrl } from '../../../shared/documents.js';
 import { mergeLanguageFields } from '../../../shared/localization.js';
+import { classifyBilingualQuestionPaper } from '../../../shared/questionClassifier.js';
 import { languageResponse } from '../middleware/language.js';
 import { hasPermission } from '../lib/permissions.js';
 import { isObjectId } from '../lib/request.js';
@@ -1069,28 +1070,53 @@ router.use(
         seoImage,
       ],
     },
-    beforeWrite: async (doc) => {
+    beforeWrite: async (doc, req) => {
       if (Array.isArray(doc.mcqOptions)) {
         doc.mcqOptions = doc.mcqOptions.map((opt) => ({
           ...opt,
           correct: Boolean(opt.correct || opt.isCorrect),
         }));
       }
-      if (doc.studyClass) return;
-      if (doc.chapter && (!doc.class || !doc.subject || !doc.academicSession)) {
-        const ch = await Chapter.findById(doc.chapter).select('class subject academicSession').lean();
-        if (ch) {
-          if (!doc.class) doc.class = ch.class;
-          if (!doc.subject) doc.subject = ch.subject;
-          if (!doc.academicSession) doc.academicSession = ch.academicSession;
+      if (!doc.studyClass) {
+        if (doc.chapter && (!doc.class || !doc.subject || !doc.academicSession)) {
+          const ch = await Chapter.findById(doc.chapter).select('class subject academicSession').lean();
+          if (ch) {
+            if (!doc.class) doc.class = ch.class;
+            if (!doc.subject) doc.subject = ch.subject;
+            if (!doc.academicSession) doc.academicSession = ch.academicSession;
+          }
+        }
+        if (!doc.subject && doc.class) {
+          const cls = await ClassLevel.findById(doc.class).select('subjects').lean();
+          if (cls?.subjects?.length) doc.subject = cls.subjects[0];
+          else {
+            const defaultSub = await Subject.findOne().select('_id').lean();
+            if (defaultSub) doc.subject = defaultSub._id;
+          }
         }
       }
-      if (!doc.subject && doc.class) {
-        const cls = await ClassLevel.findById(doc.class).select('subjects').lean();
-        if (cls?.subjects?.length) doc.subject = cls.subjects[0];
-        else {
-          const defaultSub = await Subject.findOne().select('_id').lean();
-          if (defaultSub) doc.subject = defaultSub._id;
+      if (['pyq', 'sample_paper', 'extra_questions', 'vvi', 'general'].includes(doc.category) && (!doc.blocks || doc.blocks.length === 0)) {
+        const hasContent = Boolean(
+          typeof doc.content === 'string'
+            ? doc.content.trim()
+            : (doc.content?.en?.trim() || doc.content?.hi?.trim()),
+        );
+        const hasText = Boolean(
+          typeof doc.text === 'string'
+            ? doc.text.trim()
+            : (doc.text?.en?.trim() || doc.text?.hi?.trim()),
+        );
+        const contentSource = hasContent ? doc.content : hasText ? doc.text : null;
+        const explicitExtracted = Array.isArray(req?.body?.extractedQuestions) && req.body.extractedQuestions.length > 0;
+        if (contentSource && (!explicitExtracted || !doc.extractedQuestions?.length)) {
+          const classified = classifyBilingualQuestionPaper(
+            contentSource,
+            doc.extractedQuestions || [],
+            { marks: doc.marks, questionType: doc.questionType },
+          );
+          if (['pyq', 'sample_paper', 'extra_questions'].includes(doc.category) || hasContent || classified.length > 1) {
+            doc.extractedQuestions = classified;
+          }
         }
       }
     },

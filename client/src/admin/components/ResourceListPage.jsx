@@ -193,15 +193,15 @@ export function ResourceListPage({
 
           {canBulk && checked.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 border-b p-3">
-              <span className="text-sm">{checked.length} selected</span>
-              <select aria-label="Bulk status" className="h-9 rounded-lg border bg-background px-2 text-sm"
+              <span className="text-sm">{checked.length} {uiText("selected")}</span>
+              <select aria-label={uiText("Bulk status")} className="h-9 rounded-lg border bg-background px-2 text-sm"
                 value={batchStatus} onChange={event => setBatchStatus(event.target.value)} disabled={applying}>
-                <option value="">Change status</option>
-                <option value="published">Publish</option>
-                <option value="draft">Move to draft</option>
-                <option value="archived">Archive</option>
+                <option value="">{uiText("Change status")}</option>
+                <option value="published">{uiText("Publish")}</option>
+                <option value="draft">{uiText("Move to draft")}</option>
+                <option value="archived">{uiText("Archive")}</option>
               </select>
-              <Button variant="outline" size="sm" disabled={!batchStatus || applying} onClick={applyStatus}>Apply to selected</Button>
+              <Button variant="outline" size="sm" disabled={!batchStatus || applying} onClick={applyStatus}>{uiText("Apply to selected")}</Button>
             </div>
           )}
           {list.isError ? (
@@ -236,7 +236,7 @@ export function ResourceListPage({
                 <TableHeader>
                   <TableRow>
                     {canBulk && <TableHead className="w-10">
-                      <input type="checkbox" aria-label="Select all items on this page" checked={items.length === checked.length} disabled={applying}
+                      <input type="checkbox" aria-label={uiText("Select all items on this page")} checked={items.length === checked.length} disabled={applying}
                         onChange={event => setSelected(event.target.checked ? items.map(item => item._id) : [])} />
                     </TableHead>}
                     {columns.map((col) => (

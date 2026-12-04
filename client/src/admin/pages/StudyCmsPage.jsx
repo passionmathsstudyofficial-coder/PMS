@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 import { adminUrl } from '@/lib/config';
+import { uiText } from '@/lib/uiLanguage.js';
+import { useUiLanguage } from '@/lib/useUiTranslation.jsx';
 import { EditorShell } from '../components/EditorShell.jsx';
 import { Panel } from '../components/PageHeader.jsx';
 import { ResourceListPage } from '../components/ResourceListPage.jsx';
@@ -44,6 +46,7 @@ const parentsBySection = {
 const titleOf = item => adminText(item.title) || (item.number == null ? item.slug : String(item.number));
 
 function StudyList({ module, section, basePath }) {
+  useUiLanguage();
   const [resource, title] = sectionConfig[section];
   const { can } = useAdminAuth();
   const bulk = ['questions', 'notes', 'formulas'].includes(section);
@@ -56,13 +59,13 @@ function StudyList({ module, section, basePath }) {
     ...(resource === 'notes' ? { scoped: 'true', category: section === 'formulas' ? 'formula_sheet' : 'ncert_notes' } : {}),
   };
   return <>
-    <nav className="flex flex-wrap gap-3 pb-4 text-sm" aria-label="CMS sections">
+    <nav className="flex flex-wrap gap-3 pb-4 text-sm" aria-label={uiText("CMS sections")}>
       {sectionsByModule[module].map(key => <Link key={key} aria-current={key === section ? 'page' : undefined}
         className={key === section ? 'font-semibold text-brand' : 'underline'}
-        to={adminUrl(`study-cms/${module}/${key}`)}>{sectionConfig[key][1]}</Link>)}
-      <Link className="underline" to={'/' + module}>Student page</Link>
+        to={adminUrl(`study-cms/${module}/${key}`)}>{uiText(sectionConfig[key][1])}</Link>)}
+      <Link className="underline" to={'/' + module}>{uiText("Student page")}</Link>
     </nav>
-    <ResourceListPage resource={resource} title={title} baseParams={baseParams}
+    <ResourceListPage resource={resource} title={uiText(title)} baseParams={baseParams}
       bulkStatus={bulk}
       showScheduledFilter
       headerActions={bulk && can('content:write') ? <StudyBatchImport resource={resource} category={baseParams.category} placement={active} /> : undefined}
@@ -72,13 +75,14 @@ function StudyList({ module, section, basePath }) {
       createPath={`${basePath}/new?${new URLSearchParams(active)}`}
       editPath={item => `${basePath}/${item._id}`}
       canDuplicate={section !== 'classes'} reorderable rowLabel={titleOf} columns={[
-        { header: 'Title', cell: titleOf },
-        { header: 'Number', cell: item => item.number ?? '—' },
+        { header: uiText("Title"), cell: titleOf },
+        { header: uiText("Number"), cell: item => item.number ?? '—' },
       ]} />
   </>;
 }
 
 function StudyRecordEditor({ module, section, id, basePath }) {
+  useUiLanguage();
   const [resource, title, type] = sectionConfig[section];
   const params = new URLSearchParams(window.location.search);
   const parentKeys = parentsBySection[section] || [];
@@ -98,11 +102,11 @@ function StudyRecordEditor({ module, section, id, basePath }) {
   const [preview, setPreview] = useState(false);
   const { form, setField } = editor;
   const path = editor.isNew ? null : `/${module}/${type}/${id}`;
-  return <EditorGate editor={editor}>{() => <EditorShell title={title} backTo={basePath}
+  return <EditorGate editor={editor}>{() => <EditorShell title={uiText(title)} backTo={basePath}
     doc={editor.doc} form={form} setField={setField} dirty={editor.dirty} saving={editor.saving}
     onSave={editor.save} onDelete={editor.isNew ? undefined : () => editor.remove()}
     onPreview={path ? () => setPreview(true) : undefined}>
-    <Panel title="Details">
+    <Panel title={uiText("Details")}>
       <div className="grid gap-4 sm:grid-cols-2">
         <StudyPlacement module={module} keys={section === 'topics' && !editor.isNew ? ['studyChapter'] : parentKeys} values={form}
           onChange={(key, value) => editor.setForm(current => ({
@@ -113,17 +117,17 @@ function StudyRecordEditor({ module, section, id, basePath }) {
               ? ['studyClass']
               : parentKeys.filter(key => section !== 'sets' || key !== 'studyChapter')
           } disabled={!editor.isNew} />
-        {['classes', 'chapters'].includes(section) && <NumberField label="Number" value={form.number} onChange={v => setField('number', v)} />}
-        <NumberField label="Display order" value={form.sortOrder ?? 0} onChange={v => setField('sortOrder', v)} />
+        {['classes', 'chapters'].includes(section) && <NumberField label={uiText("Number")} value={form.number} onChange={v => setField('number', v)} />}
+        <NumberField label={uiText("Display order")} value={form.sortOrder ?? 0} onChange={v => setField('sortOrder', v)} />
         <SlugField value={form.slug} suggestion={form.title?.en} onChange={v => setField('slug', v)} />
-        <L10nField label="Title" value={form.title} onChange={v => setField('title', v)} />
-        <L10nField label="Description" multiline value={form.description} onChange={v => setField('description', v)} />
-        <MediaField label="Image" kind="image" value={form.thumbnail} onChange={v => setField('thumbnail', v)} />
-        <MediaField label="PDF" kind="pdf" value={form.pdfFile} onChange={v => setField('pdfFile', v)} />
+        <L10nField label={uiText("Title")} value={form.title} onChange={v => setField('title', v)} />
+        <L10nField label={uiText("Description")} multiline value={form.description} onChange={v => setField('description', v)} />
+        <MediaField label={uiText("Image")} kind="image" value={form.thumbnail} onChange={v => setField('thumbnail', v)} />
+        <MediaField label={uiText("PDF")} kind="pdf" value={form.pdfFile} onChange={v => setField('pdfFile', v)} />
       </div>
     </Panel>
-    <Panel title="Content"><RichL10nField value={form.content} onChange={v => setField('content', v)} /></Panel>
-    <Panel title="SEO"><SeoFields value={form.seo} onChange={v => setField('seo', v)} /></Panel>
+    <Panel title={uiText("Content")}><RichL10nField value={form.content} onChange={v => setField('content', v)} /></Panel>
+    <Panel title={uiText("SEO")}><SeoFields value={form.seo} onChange={v => setField('seo', v)} /></Panel>
     <PreviewDialog open={preview} onOpenChange={setPreview} path={path} entityType={RESOURCES[resource].entityType} id={id} data={form} />
   </EditorShell>}</EditorGate>;
 }

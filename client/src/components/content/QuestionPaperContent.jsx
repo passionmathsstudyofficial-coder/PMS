@@ -2,11 +2,17 @@ import { useMemo } from 'react';
 import { CheckCircle2, FileQuestion, HelpCircle, Sparkles } from 'lucide-react';
 import { RichContent } from '@/components/content/RichContent.jsx';
 import { SolutionRenderer } from '@/components/content/SolutionRenderer.jsx';
+import { StudyArticleContent } from '@/components/content/StudyArticleContent.jsx';
 import { Figure } from '@/components/content/Figure.jsx';
 import { uiText } from '@/lib/uiLanguage.js';
 import { useL10n } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
-import { getQuestionTypeBadge } from '@/lib/questionClassifier.js';
+import {
+  getEffectiveExtractedQuestions,
+  getQuestionTypeBadge,
+  parseAndClassifyQuestions,
+  parseQuestionPaperHtml,
+} from '@/lib/questionClassifier.js';
 
 /**
  * Dynamic Paper Badge & Label Generator based on page/category type.
@@ -38,6 +44,11 @@ export function getPaperBadgeLabel(pageType, year, board = 'CBSE', customLabel) 
     return yearStr ? `${boardPrefix} Sample Paper ${yearStr}` : `${boardPrefix} Sample Paper`;
   }
 
+  // Extra Questions -> CBSE Extra Questions {year}
+  if (normType === 'extraquestions' || normType === 'cbseextraquestions') {
+    return yearStr ? `${boardPrefix} Extra Questions ${yearStr}` : `${boardPrefix} Extra Questions`;
+  }
+
   // VVI / Important Questions -> CBSE Important Questions {year} or CBSE Board Special
   if (
     normType === 'vvi' ||
@@ -52,129 +63,7 @@ export function getPaperBadgeLabel(pageType, year, board = 'CBSE', customLabel) 
   return yearStr ? `${boardPrefix} ${yearStr}` : boardPrefix;
 }
 
-/**
- * Parses a combined question-and-answer rich text HTML into distinct questions.
- * Handles headings (h2, h3, h4), bold tags (<p><strong>Question 1...</strong></p>),
- * and solution demarcations (<h4>Solution</h4>, <strong>Solution:</strong>).
- */
-export function parseQuestionPaperHtml(html) {
-  if (!html || typeof html !== 'string' || !html.trim()) return [];
-  if (typeof window === 'undefined') {
-    return [{ questionNumber: '1', questionHtml: html, solutionHtml: '' }];
-  }
-
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(html, 'text/html');
-  const body = doc.body;
-  const children = Array.from(body.children);
-  if (children.length === 0) {
-    return [{ questionNumber: '1', questionHtml: html, solutionHtml: '' }];
-  }
-
-  const isQuestionHeader = (el) => {
-    const text = el.textContent?.trim() || '';
-    const tag = el.tagName.toLowerCase();
-    if (/^h[2-4]$/.test(tag)) {
-      if (/^(?:question|q\.?|q\s*\d+|प्रश्न|प्र\.?|problem)\b/i.test(text)) return true;
-      if (children.filter((c) => /^h[2-4]$/.test(c.tagName.toLowerCase())).length > 1) {
-        return /^(?:question|q\.?|q\s*\d+|प्रश्न|प्र\.?|problem|\d+[\.\)])\b/i.test(text);
-      }
-    }
-    const firstChild = el.firstElementChild;
-    if (tag === 'p' && firstChild && (firstChild.tagName.toLowerCase() === 'strong' || firstChild.tagName.toLowerCase() === 'b')) {
-      const strongText = firstChild.textContent?.trim() || '';
-      if (/^(?:question|q\.?|q\s*\d+|प्रश्न|प्र\.?|problem|\d+[\.\)])\b/i.test(strongText)) return true;
-    }
-    return false;
-  };
-
-  const isSolutionHeader = (el) => {
-    const text = el.textContent?.trim() || '';
-    const tag = el.tagName.toLowerCase();
-    if (/^h[3-6]$/.test(tag)) {
-      if (/^(?:solution|answer|ans\.?|marking scheme|हल|उत्तर|स्पष्टीकरण)\b/i.test(text)) return true;
-    }
-    const firstChild = el.firstElementChild;
-    if ((tag === 'p' || tag === 'div') && firstChild && (firstChild.tagName.toLowerCase() === 'strong' || firstChild.tagName.toLowerCase() === 'b')) {
-      const strongText = firstChild.textContent?.trim() || '';
-      if (/^(?:solution|answer|ans\.?|marking scheme|हल|उत्तर|स्पष्टीकरण)\b/i.test(strongText)) return true;
-    }
-    return false;
-  };
-
-  const hasAnyQuestionHeaders = children.some(isQuestionHeader);
-
-  // If there are no question headers at all, treat whole content as one question
-  if (!hasAnyQuestionHeaders) {
-    const solutionIdx = children.findIndex(isSolutionHeader);
-    if (solutionIdx !== -1) {
-      const qElements = children.slice(0, solutionIdx).map((c) => c.outerHTML).join('');
-      const sElements = children.slice(solutionIdx).map((c) => c.outerHTML).join('');
-      return [{
-        questionNumber: '1',
-        questionHtml: qElements || html,
-        solutionHtml: sElements,
-      }];
-    }
-    return [{ questionNumber: '1', questionHtml: html, solutionHtml: '' }];
-  }
-
-  // Group elements into distinct questions
-  const groups = [];
-  let current = null;
-  let inSolution = false;
-
-  for (const child of children) {
-    if (isQuestionHeader(child)) {
-      if (current) groups.push(current);
-      const rawText = child.textContent?.trim() || '';
-      const numMatch = rawText.match(/(?:question|q\.?|प्रश्न|प्र\.?|problem|\b)\s*([0-9]+[a-z]?)/i);
-      const questionNumber = numMatch ? numMatch[1] : String(groups.length + 1);
-
-      current = {
-        questionNumber,
-        headerHtml: child.outerHTML,
-        questionElements: [],
-        solutionElements: [],
-      };
-      inSolution = false;
-    } else if (current && isSolutionHeader(child)) {
-      inSolution = true;
-      current.solutionElements.push(child.outerHTML);
-    } else if (current) {
-      if (inSolution) {
-        current.solutionElements.push(child.outerHTML);
-      } else {
-        current.questionElements.push(child.outerHTML);
-      }
-    } else {
-      if (!current) {
-        current = {
-          questionNumber: '1',
-          headerHtml: '',
-          questionElements: [child.outerHTML],
-          solutionElements: [],
-        };
-      } else {
-        current.questionElements.push(child.outerHTML);
-      }
-    }
-  }
-
-  if (current) groups.push(current);
-
-  return groups.map((g, idx) => {
-    let qHtml = g.questionElements.join('');
-    if (g.headerHtml) {
-      qHtml = g.headerHtml + qHtml;
-    }
-    return {
-      questionNumber: g.questionNumber || String(idx + 1),
-      questionHtml: qHtml || g.headerHtml,
-      solutionHtml: g.solutionElements.join(''),
-    };
-  });
-}
+export { parseQuestionPaperHtml };
 
 /**
  * Highlighting Question Card component.
@@ -186,6 +75,8 @@ export function QuestionItemCard({
   questionNumber,
   questionHtml,
   solutionHtml,
+  answerHtml,
+  markingSchemeHtml,
   blocks = [],
   year,
   board = 'CBSE',
@@ -193,6 +84,7 @@ export function QuestionItemCard({
   marks,
   chapter,
   questionType,
+  isHots,
   attachments = [],
   languageMode,
   onImageOpen,
@@ -221,6 +113,11 @@ export function QuestionItemCard({
           {paperSet && (
             <span className="rounded-full border border-border/70 bg-card px-2.5 py-0.5 text-[11px] font-semibold text-muted-foreground">
               {paperSet}
+            </span>
+          )}
+          {isHots && (
+            <span className="rounded-full bg-red-500/10 border border-red-500/20 px-2 py-0.5 text-[11px] font-extrabold text-red-600 dark:text-red-400">
+              {uiText("HOTS")}
             </span>
           )}
         </div>
@@ -293,6 +190,24 @@ export function QuestionItemCard({
             <SolutionRenderer blocks={blocks} languageMode={languageMode} />
           </div>
         )}
+
+        {/* Short Final Answer & Marking Scheme fallback when no inline/block solution is present */}
+        {!solutionHtml && (!blocks || blocks.length === 0) && answerHtml && (
+          <div className="rounded-xl border border-emerald-500/30 bg-gradient-to-r from-emerald-500/10 via-emerald-500/[0.02] to-transparent p-4 sm:p-5">
+            <div className="flex items-center gap-2 mb-2 text-xs font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
+              <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" />
+              <span>{uiText("Answer / Solution")}</span>
+            </div>
+            <RichContent html={answerHtml} className="text-sm text-foreground leading-relaxed" />
+          </div>
+        )}
+
+        {markingSchemeHtml && (
+          <div className="rounded-xl border border-border/70 bg-muted/20 p-3.5 text-xs">
+            <p className="font-bold uppercase tracking-wider text-muted-foreground mb-1">{uiText("Marking Scheme")}</p>
+            <RichContent html={markingSchemeHtml} />
+          </div>
+        )}
       </div>
     </article>
   );
@@ -320,87 +235,100 @@ export function QuestionPaperContent({
     <div className="space-y-6">
       {questions.map((q, idx) => {
         const rawContent = t(q.content || q.text, q.languageMode);
-        const parsedItems = parseQuestionPaperHtml(rawContent);
         const currentYear = q.year || defaultYear;
         const currentType = pageType || q.category || 'pyq';
+        const effectiveExtracted = getEffectiveExtractedQuestions(q, rawContent);
+        const answerHtml = '';
+        const markingSchemeHtml = '';
+        const hasExtras = Boolean(
+          q.image?.url ||
+          q.featuredImage?.url ||
+          q.introduction?.en ||
+          q.introduction?.hi ||
+          q.formulas?.length ||
+          (q.questionType === 'mcq' && q.mcqOptions?.length) ||
+          q.introVideo ||
+          q.video ||
+          q.pdfFile?.url ||
+          q.pdfUrl ||
+          q.answer?.en ||
+          q.answer?.hi ||
+          q.markingScheme?.en ||
+          q.markingScheme?.hi
+        );
 
-        // If document has pre-classified extractedQuestions
-        if (q.extractedQuestions?.length > 0) {
+        // If document has classified extractedQuestions (or repaired multi-question parse)
+        if (effectiveExtracted.length > 0) {
           return (
             <div key={q._id || idx} className="space-y-6">
-              {q.extractedQuestions.map((item, pIdx) => (
-                <QuestionItemCard
-                  key={`${q._id || idx}-ext-${pIdx}`}
-                  questionNumber={item.questionNumber}
-                  questionHtml={t(item.questionHtml, q.languageMode) || item.questionHtml?.en || item.questionHtml}
-                  solutionHtml={t(item.solutionHtml, q.languageMode) || item.solutionHtml?.en || item.solutionHtml}
-                  year={currentYear}
-                  board={q.board || board}
-                  paperSet={q.paperSet || paperSet}
-                  marks={item.marks || q.marks}
-                  chapter={q.chapter}
-                  questionType={item.questionType || q.questionType}
-                  attachments={q.attachments}
-                  languageMode={q.languageMode}
-                  pageType={currentType}
-                  paperLabel={paperLabel}
-                />
-              ))}
-            </div>
-          );
-        }
-
-        // If the document content parsed into multiple questions
-        if (parsedItems.length > 1) {
-          return (
-            <div key={q._id || idx} className="space-y-6">
-              {parsedItems.map((item, pIdx) => (
-                <QuestionItemCard
-                  key={`${q._id || idx}-sub-${pIdx}`}
-                  questionNumber={item.questionNumber}
-                  questionHtml={item.questionHtml}
-                  solutionHtml={item.solutionHtml}
-                  year={currentYear}
-                  board={q.board || board}
-                  paperSet={q.paperSet || paperSet}
-                  marks={item.marks || q.marks}
-                  chapter={q.chapter}
-                  questionType={item.questionType || q.questionType}
-                  attachments={q.attachments}
-                  languageMode={q.languageMode}
-                  pageType={currentType}
-                  paperLabel={paperLabel}
-                />
-              ))}
+              {effectiveExtracted.map((item, pIdx) => {
+                const solHtml = t(item.solutionHtml, q.languageMode) || item.solutionHtml?.en || item.solutionHtml;
+                return (
+                  <QuestionItemCard
+                    key={`${q._id || idx}-ext-${pIdx}`}
+                    questionNumber={item.questionNumber}
+                    questionHtml={t(item.questionHtml, q.languageMode) || item.questionHtml?.en || item.questionHtml}
+                    solutionHtml={solHtml}
+                    answerHtml={effectiveExtracted.length === 1 ? answerHtml : ''}
+                    markingSchemeHtml={effectiveExtracted.length === 1 ? markingSchemeHtml : ''}
+                    blocks={effectiveExtracted.length === 1 && !solHtml ? q.blocks : undefined}
+                    year={currentYear}
+                    board={q.board || board}
+                    paperSet={q.paperSet || paperSet}
+                    marks={item.marks || q.marks}
+                    chapter={q.chapter}
+                    questionType={item.questionType || q.questionType}
+                    isHots={pIdx === 0 && q.isHots}
+                    attachments={q.attachments}
+                    languageMode={q.languageMode}
+                    pageType={currentType}
+                    paperLabel={paperLabel}
+                  />
+                );
+              })}
+              {hasExtras && (
+                <div className="rounded-2xl border bg-card p-5 shadow-xs">
+                  <StudyArticleContent record={q} question showContent={false} showAttachments={false} />
+                </div>
+              )}
             </div>
           );
         }
 
         // Single question in document
-        const singleParsed = parsedItems[0] || {
+        const singleParsed = parseAndClassifyQuestions(rawContent)[0] || {
           questionNumber: q.number || String(idx + 1),
           questionHtml: rawContent,
           solutionHtml: '',
         };
 
         return (
-          <QuestionItemCard
-            key={q._id || idx}
-            questionNumber={singleParsed.questionNumber || q.number || String(idx + 1)}
-            questionHtml={singleParsed.questionHtml || rawContent}
-            solutionHtml={singleParsed.solutionHtml}
-            blocks={q.blocks}
-            year={currentYear}
-            board={q.board || board}
-            paperSet={q.paperSet || paperSet}
-            marks={q.marks}
-            chapter={q.chapter}
-            questionType={q.questionType}
-            attachments={q.attachments}
-            languageMode={q.languageMode}
-            pageType={currentType}
-            paperLabel={paperLabel}
-          />
+          <div key={q._id || idx} className="space-y-4">
+            <QuestionItemCard
+              questionNumber={singleParsed.questionNumber || q.number || String(idx + 1)}
+              questionHtml={singleParsed.questionHtml || rawContent}
+              solutionHtml={singleParsed.solutionHtml}
+              answerHtml={answerHtml}
+              markingSchemeHtml={markingSchemeHtml}
+              blocks={q.blocks}
+              year={currentYear}
+              board={q.board || board}
+              paperSet={q.paperSet || paperSet}
+              marks={q.marks ?? singleParsed.marks}
+              chapter={q.chapter}
+              questionType={q.questionType || singleParsed.questionType}
+              isHots={q.isHots}
+              attachments={q.attachments}
+              languageMode={q.languageMode}
+              pageType={currentType}
+              paperLabel={paperLabel}
+            />
+            {hasExtras && (
+              <div className="rounded-2xl border bg-card p-5 shadow-xs">
+                <StudyArticleContent record={q} question showContent={false} showAttachments={false} />
+              </div>
+            )}
+          </div>
         );
       })}
     </div>

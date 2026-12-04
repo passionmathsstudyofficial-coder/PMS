@@ -30,17 +30,17 @@ import { cn } from '@/lib/utils';
 import { adminUrl } from '@/lib/config';
 import { RichL10nField } from '../components/fields/RichL10nField.jsx';
 import { L10nField, SelectField, TextField } from '../components/fields/Fields.jsx';
+import { PreviewDialog } from '../components/PreviewDialog.jsx';
+import { QuestionClassificationPanel } from '../components/QuestionClassificationPanel.jsx';
 import {
-  parseAndClassifyQuestions,
-  getQuestionTypeBadge,
-  QUESTION_TYPES,
+  classifyBilingualQuestionPaper,
+  questionHtmlToPlainText,
 } from '@/lib/questionClassifier.js';
 
 export default function ImportantQuestionsManagerPage({ fixedCategory }) {
   useUiLanguage();
   const params = useParams();
-  const rawCategory = fixedCategory || params.category || 'pyq';
-  const activeCategory = rawCategory === 'extra-questions' ? 'sample-papers' : rawCategory;
+  const activeCategory = fixedCategory || params.category || 'pyq';
 
   const [questions, setQuestions] = useState([]);
   const [classes, setClasses] = useState([]);
@@ -48,9 +48,10 @@ export default function ImportantQuestionsManagerPage({ fixedCategory }) {
   const [chapters, setChapters] = useState([]);
   const [selectedChapter, setSelectedChapter] = useState('all');
   const [sessions, setSessions] = useState([]);
-  const [selectedSession, setSelectedSession] = useState('2026–27');
+  const [selectedSession, setSelectedSession] = useState('2026-27');
   const [selectedYear, setSelectedYear] = useState('all');
   const [loading, setLoading] = useState(true);
+  const [previewState, setPreviewState] = useState({ open: false, id: null, data: null });
 
   // Editor Modal State
   const [modalOpen, setModalOpen] = useState(false);
@@ -61,12 +62,30 @@ export default function ImportantQuestionsManagerPage({ fixedCategory }) {
   const CATEGORY_NAMES = {
     pyq: 'Previous Year Questions (PYQ)',
     'sample-papers': 'CBSE Sample Papers',
+    'extra-questions': 'CBSE Extra Questions',
     vvi: 'VVI Questions (Board Special)',
     syllabus: 'Maths Syllabus Resources',
   };
 
+  const toDbCategory = (cat) =>
+    cat === 'sample-papers' ? 'sample_paper'
+    : cat === 'extra-questions' ? 'extra_questions'
+    : cat;
+
+  const studentPreviewPath =
+    activeCategory === 'pyq'
+      ? `/study-materials/previous-year-questions/class-${selectedClass?.number || 10}`
+      : activeCategory === 'sample-papers'
+      ? `/study-materials/cbse-sample-papers/class-${selectedClass?.number || 10}`
+      : activeCategory === 'extra-questions'
+      ? `/study-materials/cbse-extra-questions/class-${selectedClass?.number || 10}`
+      : activeCategory === 'syllabus'
+      ? `/study-materials/maths-syllabus/class-${selectedClass?.number || 10}`
+      : `/study-materials/vvi-questions/class-${selectedClass?.number || 10}`;
+
   const resourceType = activeCategory === 'pyq' ? 'previous_year_paper'
     : activeCategory === 'sample-papers' ? 'sample_paper'
+    : activeCategory === 'extra-questions' ? 'extra_questions'
     : activeCategory === 'syllabus' ? 'syllabus'
     : 'important_questions';
 
@@ -87,6 +106,12 @@ export default function ImportantQuestionsManagerPage({ fixedCategory }) {
         hi: `सीबीएसई सैंपल पेपर ${yearStr}${setSuffix}`,
       };
     }
+    if (cat === 'extra-questions' || cat === 'extra_questions') {
+      return {
+        en: `CBSE Extra Questions ${yearStr}${setSuffix}`,
+        hi: `सीबीएसई अतिरिक्त प्रश्न ${yearStr}${setSuffix}`,
+      };
+    }
     return {
       en: `CBSE Important Questions ${yearStr}${setSuffix}`,
       hi: `सीबीएसई महत्वपूर्ण प्रश्न ${yearStr}${setSuffix}`,
@@ -96,7 +121,7 @@ export default function ImportantQuestionsManagerPage({ fixedCategory }) {
   const [form, setForm] = useState({
     title: computeDynamicTitle(activeCategory, defaultYear, ''),
     content: { en: '', hi: '' },
-    category: activeCategory === 'sample-papers' ? 'sample_paper' : activeCategory,
+    category: toDbCategory(activeCategory),
     chapter: '',
     year: defaultYear,
     paperSet: '',
@@ -162,7 +187,7 @@ export default function ImportantQuestionsManagerPage({ fixedCategory }) {
     if (!selectedClass?._id) return;
     setLoading(true);
     try {
-      const dbCat = activeCategory === 'sample-papers' ? 'sample_paper' : activeCategory;
+      const dbCat = toDbCategory(activeCategory);
       const res = await get('/content/important-questions', {
         scope: 'admin',
         class: selectedClass._id,
@@ -185,7 +210,7 @@ export default function ImportantQuestionsManagerPage({ fixedCategory }) {
 
   const openNewModal = () => {
     const yr = selectedYear !== 'all' ? Number(selectedYear) : defaultYear;
-    const cat = activeCategory === 'sample-papers' ? 'sample_paper' : activeCategory;
+    const cat = toDbCategory(activeCategory);
     const initialTitle = computeDynamicTitle(activeCategory, yr, '');
     setEditingId(null);
     setCustomTitle(false);
@@ -219,14 +244,15 @@ export default function ImportantQuestionsManagerPage({ fixedCategory }) {
       const blocksHtml = q.blocks.map(b => `<p><strong>${b.title?.en || 'Step'}:</strong> ${b.content?.en || ''}</p>`).join('');
       initialContent = { en: blocksHtml, hi: blocksHtml };
     }
-    const existingExtracted = q.extractedQuestions?.length > 0
-      ? q.extractedQuestions
-      : parseAndClassifyQuestions(initialContent.en || initialContent.hi);
+    const hasRichContent = Boolean((initialContent.en || '').trim() || (initialContent.hi || '').trim());
+    const existingExtracted = hasRichContent
+      ? classifyBilingualQuestionPaper(initialContent, q.extractedQuestions || [])
+      : (q.extractedQuestions || []);
 
     setForm({
       title: q.title || computeDynamicTitle(q.category || activeCategory, q.year || defaultYear, q.paperSet),
       content: initialContent,
-      category: q.category || (activeCategory === 'sample-papers' ? 'sample_paper' : activeCategory),
+      category: q.category || toDbCategory(activeCategory),
       chapter: q.chapter?._id || q.chapter || '',
       subject: q.subject?._id || q.subject || '',
       year: q.year || defaultYear,
@@ -256,20 +282,44 @@ export default function ImportantQuestionsManagerPage({ fixedCategory }) {
     setForm(nextForm);
   };
 
+  // Automatically keep extracted questions synchronized while editing/pasting content
+  useEffect(() => {
+    if (!modalOpen) return;
+    const enHtml = form.content?.en || '';
+    const hiHtml = form.content?.hi || '';
+    const hasText = Boolean(enHtml.trim() || hiHtml.trim());
+    const timer = setTimeout(() => {
+      if (!hasText) {
+        setForm((f) => (f.extractedQuestions?.length ? { ...f, extractedQuestions: [] } : f));
+        return;
+      }
+      setForm((f) => {
+        const nextExtracted = classifyBilingualQuestionPaper(f.content, f.extractedQuestions);
+        return { ...f, extractedQuestions: nextExtracted };
+      });
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [modalOpen, form.content?.en, form.content?.hi]);
+
   // Re-scan editor content and run automatic classification
   const handleReprocess = () => {
-    const textHtml = form.content?.en || form.content?.hi || '';
-    const classified = parseAndClassifyQuestions(textHtml, form.extractedQuestions);
+    const classified = classifyBilingualQuestionPaper(form.content, form.extractedQuestions);
     setForm((f) => ({ ...f, extractedQuestions: classified }));
     toast.success(uiText(`Classified ${classified.length} question(s) successfully`));
   };
 
-  // Update specific extracted question item (e.g. manual marks or type override)
+  // Update specific extracted question item (preserves manual marks & type overrides independently)
   const handleUpdateExtracted = (idx, patch) => {
     setForm((f) => {
       const updated = [...(f.extractedQuestions || [])];
       if (updated[idx]) {
-        updated[idx] = { ...updated[idx], ...patch, confidence: 'manual' };
+        updated[idx] = {
+          ...updated[idx],
+          ...patch,
+          manualMarks: patch.marks !== undefined ? true : Boolean(updated[idx].manualMarks),
+          manualType: patch.questionType !== undefined ? true : Boolean(updated[idx].manualType),
+          confidence: 'manual',
+        };
       }
       return { ...f, extractedQuestions: updated };
     });
@@ -312,7 +362,7 @@ export default function ImportantQuestionsManagerPage({ fixedCategory }) {
       en: form.content?.en ? `${form.content.en}\n<hr/>\n${templateEn}` : templateEn,
       hi: form.content?.hi ? `${form.content.hi}\n<hr/>\n${templateHi}` : templateHi,
     };
-    const newClassified = parseAndClassifyQuestions(newContent.en || newContent.hi);
+    const newClassified = classifyBilingualQuestionPaper(newContent, form.extractedQuestions);
     setForm((f) => ({
       ...f,
       content: newContent,
@@ -321,61 +371,67 @@ export default function ImportantQuestionsManagerPage({ fixedCategory }) {
     toast.success(uiText('Question & Solution template inserted into editor'));
   };
 
+  const buildPaperPayload = (mathSubId) => {
+    const dbCat = toDbCategory(activeCategory);
+    const hasRichContent = Boolean((form.content?.en || '').trim() || (form.content?.hi || '').trim());
+    const rawExtracted = hasRichContent
+      ? classifyBilingualQuestionPaper(form.content, form.extractedQuestions)
+      : (form.extractedQuestions || []);
+
+    const finalExtracted = (rawExtracted || []).map((qItem, idx) => ({
+      questionNumber: String(qItem.questionNumber || idx + 1).trim(),
+      marks: typeof qItem.marks === 'number' && !isNaN(qItem.marks) ? qItem.marks : (Number(qItem.marks) || 2),
+      questionType: ['vsa', 'short', 'long', 'case_study', 'mcq', 'short_answer', 'long_answer', 'case_based', 'numerical', 'proof'].includes(qItem.questionType)
+        ? qItem.questionType
+        : 'short',
+      questionHtml: qItem.questionHtml || '',
+      solutionHtml: qItem.solutionHtml || '',
+      needsReview: Boolean(qItem.needsReview),
+      confidence: String(qItem.confidence || 'high'),
+      manualMarks: Boolean(qItem.manualMarks),
+      manualType: Boolean(qItem.manualType),
+    }));
+
+    return {
+      title: form.title,
+      content: form.content,
+      text: form.content, // sync text with content so all endpoints render
+      category: dbCat,
+      class: selectedClass?._id,
+      subject: form.subject || mathSubId,
+      chapter: form.chapter ? form.chapter : null,
+      academicSession: selectedSession,
+      year: form.year ? Number(form.year) : undefined,
+      paperSet: form.paperSet || '',
+      marks: form.marks !== '' ? Number(form.marks) : undefined,
+      difficulty: form.difficulty || 'medium',
+      board: form.board || 'CBSE',
+      pdfUrl: form.pdfUrl || '',
+      paperDisplayTitle: form.paperDisplayTitle,
+      paperDescription: form.paperDescription,
+      paperCategory: form.paperCategory,
+      paperViewButtonText: form.paperViewButtonText,
+      paperDownloadButtonText: form.paperDownloadButtonText,
+      status: form.status || 'published',
+      extractedQuestions: finalExtracted,
+    };
+  };
+
   const handleSave = async (e) => {
     e.preventDefault();
     if (!selectedClass?._id) {
-      toast.error('Class is required');
+      toast.error(uiText('Class is required'));
       return;
     }
     const mathSubId = selectedClass.subjects?.find((s) => /math/i.test(`${s.slug || ''} ${s.name?.en || ''}`))?._id || selectedClass.subjects?.[0]?._id || selectedClass.subjects?.[0];
     if (!mathSubId) {
-      toast.error('Subject is required');
+      toast.error(uiText('Subject is required'));
       return;
     }
 
     setSaving(true);
     try {
-      const dbCat = activeCategory === 'sample-papers' ? 'sample_paper' : activeCategory;
-      // Auto-extract if not yet extracted and sanitize payload
-      const rawExtracted = form.extractedQuestions?.length > 0
-        ? form.extractedQuestions
-        : parseAndClassifyQuestions(form.content?.en || form.content?.hi || '');
-
-      const finalExtracted = (rawExtracted || []).map((qItem, idx) => ({
-        questionNumber: String(qItem.questionNumber || idx + 1).trim(),
-        marks: typeof qItem.marks === 'number' && !isNaN(qItem.marks) ? qItem.marks : (Number(qItem.marks) || 2),
-        questionType: ['vsa', 'short', 'long', 'case_study', 'mcq', 'short_answer', 'long_answer', 'case_based', 'numerical', 'proof'].includes(qItem.questionType)
-          ? qItem.questionType
-          : 'short',
-        questionHtml: qItem.questionHtml || '',
-        solutionHtml: qItem.solutionHtml || '',
-        needsReview: Boolean(qItem.needsReview),
-        confidence: String(qItem.confidence || 'high'),
-      }));
-
-      const payload = {
-        title: form.title,
-        content: form.content,
-        text: form.content, // sync text with content so all endpoints render
-        category: dbCat,
-        class: selectedClass._id,
-        subject: form.subject || mathSubId,
-        chapter: form.chapter ? form.chapter : null,
-        academicSession: selectedSession,
-        year: form.year ? Number(form.year) : undefined,
-        paperSet: form.paperSet || '',
-        marks: form.marks !== '' ? Number(form.marks) : undefined,
-        difficulty: form.difficulty || 'medium',
-        board: form.board || 'CBSE',
-        pdfUrl: form.pdfUrl || '',
-        paperDisplayTitle: form.paperDisplayTitle,
-        paperDescription: form.paperDescription,
-        paperCategory: form.paperCategory,
-        paperViewButtonText: form.paperViewButtonText,
-        paperDownloadButtonText: form.paperDownloadButtonText,
-        status: form.status || 'published',
-        extractedQuestions: finalExtracted,
-      };
+      const payload = buildPaperPayload(mathSubId);
 
       if (editingId) {
         await patch(`/content/important-questions/${editingId}`, payload);
@@ -407,7 +463,7 @@ export default function ImportantQuestionsManagerPage({ fixedCategory }) {
 
   const handleEditLanding = async () => {
     try {
-      const key = `study-materials/${activeCategory === 'sample-papers' ? 'cbse-sample-papers' : activeCategory === 'vvi' ? 'vvi-questions' : activeCategory === 'syllabus' ? 'maths-syllabus' : 'previous-year-questions'}`;
+      const key = `study-materials/${activeCategory === 'sample-papers' ? 'cbse-sample-papers' : activeCategory === 'extra-questions' ? 'cbse-extra-questions' : activeCategory === 'vvi' ? 'vvi-questions' : activeCategory === 'syllabus' ? 'maths-syllabus' : 'previous-year-questions'}`;
       const res = await post('/content/landing-pages/ensure', { landingKey: key });
       if (res.item?._id) {
         window.location.href = adminUrl(`pages/${res.item._id}`);
@@ -515,6 +571,8 @@ export default function ImportantQuestionsManagerPage({ fixedCategory }) {
             ? uiText("Author full CBSE PYQ question papers with step-by-step solutions like a blog post.")
             : activeCategory === 'sample-papers'
             ? uiText("Author official CBSE Sample Papers and model solutions using the rich blog editor.")
+            : activeCategory === 'extra-questions'
+            ? uiText("Author CBSE Extra Practice Questions with automatic question splitting and step-by-step solutions.")
             : uiText("Manage board special and VVI questions.")}
         </span>
         <div className="flex items-center gap-2">
@@ -573,7 +631,7 @@ export default function ImportantQuestionsManagerPage({ fixedCategory }) {
                   <div className="flex items-center gap-2 mb-1.5">
                     {q.year && (
                       <span className="rounded-md bg-brand/10 text-brand px-2.5 py-0.5 text-xs font-black">
-                        {activeCategory === 'pyq' ? `CBSE PYQ ${q.year}` : activeCategory === 'sample-papers' ? `CBSE Sample Paper ${q.year}` : q.year}
+                        {activeCategory === 'pyq' ? uiTemplate`CBSE PYQ ${q.year}` : activeCategory === 'sample-papers' ? uiTemplate`CBSE Sample Paper ${q.year}` : q.year}
                       </span>
                     )}
                     {q.paperSet && (
@@ -581,19 +639,39 @@ export default function ImportantQuestionsManagerPage({ fixedCategory }) {
                         {q.paperSet}
                       </span>
                     )}
-                    <span className="rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 px-2 py-0.5 text-[11px] font-bold">
-                      {q.status || 'published'}
+                    <span className={cn(
+                      'rounded-md px-2 py-0.5 text-[11px] font-bold',
+                      q.status === 'draft'
+                        ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                        : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
+                    )}>
+                      {q.status === 'draft' ? uiText('Draft') : q.status === 'archived' ? uiText('Archived') : uiText('Published')}
                     </span>
+                    {q.extractedQuestions?.length > 0 && (
+                      <span className="rounded-md bg-purple-500/10 text-purple-700 dark:text-purple-300 px-2 py-0.5 text-[11px] font-bold">
+                        {q.extractedQuestions.length} {q.extractedQuestions.length === 1 ? uiText('Q') : uiText('Qs')}
+                      </span>
+                    )}
                   </div>
                   <h4 className="text-sm font-bold text-foreground line-clamp-2">
-                    {q.title?.en || q.title?.hi || (activeCategory === 'pyq' ? `CBSE PYQ ${q.year || ''}` : `CBSE Sample Paper ${q.year || ''}`)}
+                    {q.title?.en || q.title?.hi || (activeCategory === 'pyq' ? uiTemplate`CBSE PYQ ${q.year || ''}` : uiTemplate`CBSE Sample Paper ${q.year || ''}`)}
                   </h4>
                   <p className="text-xs text-muted-foreground line-clamp-1 mt-1">
-                    {(q.content?.en || q.text?.en || '').replace(/<[^>]+>/g, '').slice(0, 140) || uiText("Full paper with step-by-step solutions")}
+                    {questionHtmlToPlainText(q.content || q.text).slice(0, 140) || uiText("Full paper with step-by-step solutions")}
                   </p>
                 </div>
 
                 <div className="flex items-center gap-1 shrink-0">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    title={uiText("Preview on Student Website")}
+                    onClick={() => setPreviewState({ open: true, id: q._id, data: q })}
+                    className="h-8 w-8 text-muted-foreground hover:text-brand cursor-pointer"
+                  >
+                    <Eye className="size-3.5" />
+                  </Button>
                   <Button
                     type="button"
                     variant="ghost"
@@ -675,7 +753,7 @@ export default function ImportantQuestionsManagerPage({ fixedCategory }) {
                     <option value="">{uiText("All Chapters / Whole Syllabus")}</option>
                     {chapters.map((ch) => (
                       <option key={ch._id} value={ch._id}>
-                        {ch.number ? `Ch ${ch.number}: ` : ''}{ch.title?.en || ch.title?.hi || ch.title}
+                        {ch.number ? uiTemplate`Ch ${ch.number}: ` : ''}{ch.title?.en || ch.title?.hi || ch.title}
                       </option>
                     ))}
                   </select>
@@ -840,122 +918,11 @@ export default function ImportantQuestionsManagerPage({ fixedCategory }) {
               </div>
 
               {/* Automatic Question Classification & Review Panel */}
-              <div className="rounded-2xl border border-purple-500/30 bg-purple-500/[0.03] p-4 sm:p-5 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <h3 className="text-sm font-black text-foreground flex items-center gap-2">
-                      <Sparkles className="size-4 text-purple-600 dark:text-purple-400" />
-                      <span>{uiText("Automatic Question Classification & Mark Breakdown")}</span>
-                    </h3>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      {uiText("Questions are automatically detected and classified: VSA (1–2M), Short (2–3M), Long (5M), and Case Study (4–5M). Review or override marks and types below:")}
-                    </p>
-                  </div>
-
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={handleReprocess}
-                    className="gap-1.5 text-xs font-bold border-purple-500/30 text-purple-700 dark:text-purple-300 hover:bg-purple-500/10 cursor-pointer"
-                  >
-                    <RefreshCw className="size-3.5" />
-                    <span>{uiText("Reprocess Classification")}</span>
-                  </Button>
-                </div>
-
-                {/* Detected Questions Summary Chips */}
-                {form.extractedQuestions?.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border/50 text-xs">
-                    <span className="font-bold text-foreground">
-                      {uiText("Detected Questions")}: <strong>{form.extractedQuestions.length}</strong>
-                    </span>
-                    <span className="rounded-full bg-blue-500/10 text-blue-700 dark:text-blue-300 px-2.5 py-0.5 font-bold border border-blue-500/20">
-                      VSA (1–2M): {form.extractedQuestions.filter(q => q.questionType === 'vsa' || q.marks <= 2).length}
-                    </span>
-                    <span className="rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 px-2.5 py-0.5 font-bold border border-emerald-500/20">
-                      Short (2–3M): {form.extractedQuestions.filter(q => q.questionType === 'short' || q.marks === 3).length}
-                    </span>
-                    <span className="rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-300 px-2.5 py-0.5 font-bold border border-amber-500/20">
-                      Long (5M): {form.extractedQuestions.filter(q => q.questionType === 'long' || (q.marks >= 4 && q.questionType !== 'case_study')).length}
-                    </span>
-                    <span className="rounded-full bg-purple-500/10 text-purple-700 dark:text-purple-300 px-2.5 py-0.5 font-bold border border-purple-500/20">
-                      Case Study: {form.extractedQuestions.filter(q => q.questionType === 'case_study').length}
-                    </span>
-                  </div>
-                )}
-
-                {/* Extracted Questions Review Cards */}
-                {form.extractedQuestions?.length > 0 ? (
-                  <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
-                    {form.extractedQuestions.map((qItem, idx) => {
-                      const plainText = (qItem.questionHtml || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').trim();
-                      const snippet = plainText.length > 110 ? `${plainText.substring(0, 110)}...` : plainText;
-
-                      return (
-                        <div
-                          key={`extracted-${idx}`}
-                          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-xl border border-border/80 bg-card shadow-2xs hover:border-brand/40 transition-colors"
-                        >
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2 mb-1">
-                              <span className="inline-flex items-center justify-center rounded-lg bg-brand px-2 py-0.5 text-xs font-black text-white shrink-0">
-                                #{qItem.questionNumber || idx + 1}
-                              </span>
-                              {qItem.needsReview ? (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-300 px-2 py-0.5 text-[10px] font-bold border border-amber-500/20">
-                                  <AlertTriangle className="size-2.5" />
-                                  {uiText("Review Flagged")}
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 text-[10px] font-bold border border-emerald-500/20">
-                                  <Check className="size-2.5" />
-                                  {uiText("Classified")}
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-xs text-muted-foreground line-clamp-2">
-                              {snippet || uiText("Question content parsed from editor")}
-                            </p>
-                          </div>
-
-                          <div className="flex items-center gap-2 shrink-0">
-                            <div className="flex items-center gap-1">
-                              <label className="text-[11px] font-bold text-muted-foreground">{uiText("Marks")}:</label>
-                              <input
-                                type="number"
-                                min="1"
-                                max="20"
-                                value={qItem.marks ?? 2}
-                                onChange={(e) => handleUpdateExtracted(idx, { marks: Number(e.target.value) })}
-                                className="w-14 h-8 rounded-lg border border-border bg-background px-2 text-xs font-bold text-center"
-                              />
-                            </div>
-
-                            <div className="flex items-center gap-1">
-                              <label className="text-[11px] font-bold text-muted-foreground">{uiText("Type")}:</label>
-                              <select
-                                value={qItem.questionType || 'short'}
-                                onChange={(e) => handleUpdateExtracted(idx, { questionType: e.target.value })}
-                                className="h-8 rounded-lg border border-border bg-background px-2 text-xs font-bold cursor-pointer"
-                              >
-                                <option value="vsa">{uiText("VSA (1–2 Marks)")}</option>
-                                <option value="short">{uiText("Short (2–3 Marks)")}</option>
-                                <option value="long">{uiText("Long (5 Marks)")}</option>
-                                <option value="case_study">{uiText("Case Study (4–5 Marks)")}</option>
-                              </select>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <div className="rounded-xl border border-dashed border-border/70 p-4 text-center text-xs text-muted-foreground">
-                    {uiText("Type or paste questions in the editor above, then click 'Reprocess Classification' or insert the template to automatically extract and classify questions.")}
-                  </div>
-                )}
-              </div>
+              <QuestionClassificationPanel
+                extractedQuestions={form.extractedQuestions}
+                onReprocess={handleReprocess}
+                onUpdateItem={handleUpdateExtracted}
+              />
 
               {/* Modal Footer */}
               <div className="flex items-center justify-between pt-4 border-t shrink-0">
@@ -964,6 +931,20 @@ export default function ImportantQuestionsManagerPage({ fixedCategory }) {
                   <span>{uiText("LaTeX formulas ($...$ or $$...$$), headings, lists & diagrams supported")}</span>
                 </div>
                 <div className="flex gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      const mathSubId = selectedClass?.subjects?.[0]?._id || selectedClass?.subjects?.[0];
+                      setPreviewState({ open: true, id: editingId || undefined, data: buildPaperPayload(mathSubId) });
+                    }}
+                    disabled={saving}
+                    className="gap-1.5"
+                  >
+                    <Eye className="size-3.5" />
+                    {uiText("Preview")}
+                  </Button>
                   <Button
                     type="button"
                     variant="outline"
@@ -995,6 +976,15 @@ export default function ImportantQuestionsManagerPage({ fixedCategory }) {
           </div>
         </div>
       )}
+
+      <PreviewDialog
+        open={previewState.open}
+        onOpenChange={(open) => setPreviewState((prev) => ({ ...prev, open }))}
+        path={studentPreviewPath}
+        entityType={previewState.id ? 'ImportantQuestion' : undefined}
+        id={previewState.id || undefined}
+        data={previewState.data}
+      />
     </div>
   );
 }

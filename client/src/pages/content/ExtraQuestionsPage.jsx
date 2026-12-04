@@ -14,6 +14,8 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/content/badges.jsx';
+import { QuestionPaperContent } from '@/components/content/QuestionPaperContent.jsx';
+import { countQuestionItems, filterExtractedQuestionsByType } from '@/lib/questionClassifier.js';
 import { PdfViewerDialog } from '@/components/content/PdfViewerDialog.jsx';
 import { RichContent } from '@/components/content/RichContent.jsx';
 import { SolutionRenderer } from '@/components/content/SolutionRenderer.jsx';
@@ -47,6 +49,7 @@ export default function ExtraQuestionsPage({ data, breadcrumbs }) {
 
   const [selectedChapter, setSelectedChapter] = useState('all');
   const [selectedDifficulty, setSelectedDifficulty] = useState('all');
+  const [selectedType, setSelectedType] = useState('all');
   const [activePdfUrl, setActivePdfUrl] = useState(null);
   const [activePdfTitle, setActivePdfTitle] = useState('');
 
@@ -55,11 +58,17 @@ export default function ExtraQuestionsPage({ data, breadcrumbs }) {
     setActivePdfTitle(title);
   };
 
-  const filteredQuestions = questions.filter((q) => {
+  const baseFilteredQuestions = questions.filter((q) => {
     if (selectedChapter !== 'all' && q.chapter && String(q.chapter._id || q.chapter) !== selectedChapter) return false;
     if (selectedDifficulty !== 'all' && (q.difficulty || 'medium').toLowerCase() !== selectedDifficulty.toLowerCase()) return false;
     return true;
   });
+  const filteredQuestions = filterExtractedQuestionsByType(
+    baseFilteredQuestions,
+    selectedType,
+    (q) => t(q.content || q.text, q.languageMode),
+  );
+  const totalQuestionCount = countQuestionItems(filteredQuestions, (q) => t(q.content || q.text, q.languageMode));
 
   return (
     <>
@@ -160,8 +169,31 @@ export default function ExtraQuestionsPage({ data, breadcrumbs }) {
             </div>
           </div>
 
-          <div className="text-xs font-medium text-muted-foreground">
-            <span>{uiText("Showing")} <strong>{filteredQuestions.length}</strong> {uiText("Questions")}</span>
+          <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-muted-foreground">
+            <div className="flex flex-wrap gap-1 mr-2">
+              {[
+                { id: 'all', label: uiText('All') },
+                { id: 'vsa', label: uiText('VSA (1–2M)') },
+                { id: 'short', label: uiText('Short (3M)') },
+                { id: 'long', label: uiText('Long (4–6M)') },
+                { id: 'case_study', label: uiText('Case Study') },
+              ].map((type) => (
+                <button
+                  key={type.id}
+                  type="button"
+                  onClick={() => setSelectedType(type.id)}
+                  className={cn(
+                    'rounded-lg px-2.5 py-1 text-xs font-bold transition-colors cursor-pointer',
+                    selectedType === type.id
+                      ? 'bg-brand text-white'
+                      : 'bg-card border border-border text-foreground hover:bg-muted'
+                  )}
+                >
+                  {type.label}
+                </button>
+              ))}
+            </div>
+            <span>{uiText("Showing")} <strong>{totalQuestionCount}</strong> {uiText("Questions")}</span>
           </div>
         </div>
 
@@ -198,64 +230,10 @@ export default function ExtraQuestionsPage({ data, breadcrumbs }) {
         {/* Extra Questions List with Step-by-Step Solutions */}
         <section className="space-y-6">
           {filteredQuestions.length > 0 ? (
-            filteredQuestions.map((q, idx) => {
-              const images = (q.attachments || []).map((a) =>
-                toViewerImage(a.media, { alt: t(a.alt) || t(a.media?.alt), caption: t(a.caption) })
-              );
-              return (
-                <article
-                  key={q._id}
-                  id={q.slug}
-                  className="overflow-hidden rounded-2xl border bg-card shadow-xs transition hover:border-brand/30"
-                >
-                  <header className="flex flex-wrap items-center gap-2 border-b bg-amber-500/5 px-4 py-3 sm:px-5">
-                    {(q.year || q.board) && (
-                      <span className="rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-bold text-brand">
-                        {q.board || 'CBSE'}{q.year ? ` ${q.year}` : ''}
-                      </span>
-                    )}
-                    {q.isHots && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-red-500/10 px-2 py-0.5 text-[11px] font-extrabold text-red-600">
-                        <Flame className="size-3" />{uiText(" HOTS")}
-                      </span>
-                    )}
-                    {q.chapter && (
-                      <span className="ml-auto text-xs font-semibold text-brand">
-                        {term('chapter')} {q.chapter.number}: {t(q.chapter.title)}
-                      </span>
-                    )}
-                  </header>
-
-                  <div className="space-y-4 p-5">
-                    <RichContent html={t(q.text, q.languageMode)} className="text-base font-medium" />
-                    <StudyArticleContent record={q} question showContent={false} showAttachments={false} />
-
-                    {q.attachments?.length > 0 && (
-                      <div className="grid gap-4 sm:grid-cols-2">
-                        {q.attachments.map((a, i) => (
-                          <Figure
-                            key={a._id || i}
-                            media={a.media}
-                            alt={images[i]?.alt}
-                            caption={images[i]?.caption}
-                            onOpen={() => openViewer(images, i)}
-                          />
-                        ))}
-                      </div>
-                    )}
-
-                    {q.blocks?.length > 0 && (
-                      <div className="rounded-xl border border-brand/15 bg-brand/[0.02] p-4">
-                        <h4 className="text-xs font-bold uppercase tracking-wider text-brand mb-3">
-                          {uiText("Detailed Solution")}
-                        </h4>
-                        <SolutionRenderer blocks={q.blocks} languageMode={q.languageMode} />
-                      </div>
-                    )}
-                  </div>
-                </article>
-              );
-            })
+            <QuestionPaperContent
+              questions={filteredQuestions}
+              pageType="extra_questions"
+            />
           ) : (
             <div className="rounded-2xl border border-dashed p-12 text-center bg-card/50">
               <HelpCircle className="size-10 text-muted-foreground mx-auto mb-3" />
@@ -271,6 +249,7 @@ export default function ExtraQuestionsPage({ data, breadcrumbs }) {
                 onClick={() => {
                   setSelectedChapter('all');
                   setSelectedDifficulty('all');
+                  setSelectedType('all');
                 }}
               >
                 {uiText("Reset Filters")}

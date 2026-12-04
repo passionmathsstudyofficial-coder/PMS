@@ -304,8 +304,8 @@ export function BookEditor({ id }) {
             />
           </Panel>
 
-          <Panel title="Book classes">
-            <Link className="text-brand underline" to={adminUrl(`book-classes?book=${doc._id || ''}`)}>Manage class names, descriptions, SEO, order, publication and visibility</Link>
+          <Panel title={uiText("Book classes")}>
+            <Link className="text-brand underline" to={adminUrl(`book-classes?book=${doc._id || ''}`)}>{uiText("Manage class names, descriptions, SEO, order, publication and visibility")}</Link>
           </Panel>
 
           {/* Panel 3: Cover Image & Visuals */}
